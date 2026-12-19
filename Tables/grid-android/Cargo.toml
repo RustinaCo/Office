@@ -18,9 +18,9 @@ path = "src/main.rs"
 gridcraft-engine = { path = "../gridcraft/crates/engine" }
 gridcraft-ui-egui = { path = "../gridcraft/crates/ui-egui" }
 # Pinned to the exact versions the upstream workspace uses (see gridcraft/Cargo.lock).
-eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "wgpu", "android-native-activity"] }
-egui = "=0.36.2"
-winit = "=0.30.13"
+eframe = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f", default-features = false, features = ["default_fonts", "wgpu", "android-native-activity"] }
+egui = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
 serde_json = "1"
 log = "0.4"
 
@@ -37,12 +37,12 @@ panic = "abort"
 
 [package.metadata.android]
 package = "net.craftsuite.gridcraft"
-build_targets = ["aarch64-linux-android"]
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
 java_sources = "android/java"
 resources = "android/res"
 
 [package.metadata.android.sdk]
-min_sdk_version = 29
+min_sdk_version = 24
 target_sdk_version = 35
 
 [package.metadata.android.application]
@@ -88,3 +88,11 @@ exported = false
 [package.metadata.android.signing.release]
 path = "../../release.keystore"
 keystore_password = "android"
+
+[patch.crates-io]
+egui = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }

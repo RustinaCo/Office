@@ -11,19 +11,46 @@
 //! font list is the standard [`crate::ribbon::FONTS`] set.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::path::PathBuf;
+use std::sync::OnceLock;
 
 /// A font file is skipped by the scan past this size: a catalog only needs each face's name, and a
 /// damaged or enormous file must not turn startup into a long read.
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_FONT_FILE: u64 = 64 << 20;
 
+/// Reads a font file of at most [`MAX_FONT_FILE`] bytes, even when it grows after it was found.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn read_font(path: &std::path::Path) -> Option<Vec<u8>> {
+    use std::io::Read as _;
+    let file = std::fs::File::open(path).ok()?;
+    if file.metadata().ok()?.len() > MAX_FONT_FILE {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_FONT_FILE + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= MAX_FONT_FILE).then_some(bytes)
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn read_font(_path: &std::path::Path) -> Option<Vec<u8>> {
+    None
+}
+
+/// A face keeps at most this many family names, so a hostile `name` table can't grow the catalog.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_FAMILY_NAMES: usize = 16;
+
 /// One face of one installed font file.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Face {
-    /// Typographic family name, e.g. `"Segoe UI"`.
+    /// Typographic family name, e.g. `"Segoe UI"` (the English one when the font has it): what the
+    /// font list shows.
     pub family: String,
+    /// Every family name the face carries, `family` first, then each language's typographic and
+    /// legacy family names (`"Malgun Gothic"`, `"맑은 고딕"`). A workbook may name the font by any of
+    /// them: Korean Excel saves `맑은 고딕` (#1898).
+    pub names: Vec<String>,
     /// The file the face lives in.
     pub path: PathBuf,
     /// Face index within the file (collections hold several, e.g. a family's Regular and Bold).
@@ -69,7 +96,7 @@ pub fn system_font_dirs() -> Vec<PathBuf> {
 /// Weight implied by a style name (`"Bold"` → 700, `"Light"` → 300).
 #[cfg(not(target_arch = "wasm32"))]
 fn style_weight(style: &str) -> f32 {
-    let s: String = style.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect();
+    let s: String = style.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
     const TABLE: &[(&str, f32)] = &[
         ("hairline", 100.0),
         ("thin", 100.0),
@@ -88,16 +115,24 @@ fn style_weight(style: &str) -> f32 {
     TABLE.iter().find(|(k, _)| s.contains(k)).map(|(_, w)| *w).unwrap_or(400.0)
 }
 
+impl Face {
+    /// Whether the face goes by `name` in any language.
+    pub fn answers_to(&self, name: &str) -> bool {
+        self.names.iter().any(|n| n.eq_ignore_ascii_case(name))
+    }
+}
+
 /// Whether a style name reads as italic or oblique.
 #[cfg(not(target_arch = "wasm32"))]
 fn style_italic(style: &str) -> bool {
-    let s: String = style.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect();
+    let s: String = style.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
     s.contains("italic") || s.contains("oblique")
 }
 
-/// Every face in `data` as `(index, family, style)`. Damaged data yields nothing, never a panic.
+/// Every face in `data` as `(index, family, names, style)`, where `names` holds every family name
+/// (see [`Face::names`]). Damaged data yields nothing, never a panic.
 #[cfg(not(target_arch = "wasm32"))]
-fn file_faces(data: &[u8]) -> Vec<(u32, String, String)> {
+fn file_faces(data: &[u8]) -> Vec<(u32, String, Vec<String>, String)> {
     use skrifa::raw::FileRef;
     use skrifa::{MetadataProvider, string::StringId};
     let count = match FileRef::new(data) {
@@ -108,12 +143,23 @@ fn file_faces(data: &[u8]) -> Vec<(u32, String, String)> {
     let name = |f: &skrifa::FontRef<'_>, ids: &[StringId]| -> Option<String> {
         ids.iter().find_map(|id| f.localized_strings(*id).english_or_first().map(|s| s.to_string()).filter(|s| !s.is_empty()))
     };
+    let family_ids = [StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME];
     (0..count)
         .filter_map(|i| {
             let f = skrifa::FontRef::from_index(data, i).ok()?;
-            let family = name(&f, &[StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME])?;
+            let family = name(&f, &family_ids)?;
+            let mut names = vec![family.clone()];
+            for s in family_ids.iter().flat_map(|id| f.localized_strings(*id)) {
+                if names.len() >= MAX_FAMILY_NAMES {
+                    break;
+                }
+                let s = s.to_string();
+                if !s.is_empty() && !names.iter().any(|n| n.eq_ignore_ascii_case(&s)) {
+                    names.push(s);
+                }
+            }
             let style = name(&f, &[StringId::TYPOGRAPHIC_SUBFAMILY_NAME, StringId::SUBFAMILY_NAME]).unwrap_or_else(|| "Regular".into());
-            Some((i, family, style))
+            Some((i, family, names, style))
         })
         .collect()
 }
@@ -137,14 +183,16 @@ pub fn scan_dirs(dirs: &[PathBuf]) -> Vec<Face> {
                 stack.push(path);
                 continue;
             }
-            let is_font =
-                path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc" | "otc"));
+            let is_font = path
+                .extension()
+                .and_then(std::ffi::OsStr::to_str)
+                .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc" | "otc"));
             if !is_font || std::fs::metadata(&path).map(|m| m.len() > MAX_FONT_FILE).unwrap_or(true) {
                 continue;
             }
-            let Ok(data) = std::fs::read(&path) else { continue };
-            for (index, family, style) in file_faces(&data) {
-                out.push(Face { family, path: path.clone(), index, weight: style_weight(&style), italic: style_italic(&style) });
+            let Some(data) = read_font(&path) else { continue };
+            for (index, family, names, style) in file_faces(&data) {
+                out.push(Face { family, names, path: path.clone(), index, weight: style_weight(&style), italic: style_italic(&style) });
             }
         }
     }
@@ -156,73 +204,16 @@ pub fn scan_dirs(_dirs: &[PathBuf]) -> Vec<Face> {
     Vec::new()
 }
 
-/// The scanned system faces, the fonts the user added, and the merged list painting consults.
-#[derive(Default)]
-struct Catalog {
-    /// Every face of the platform's font folders; empty until the scan finishes.
-    system: Vec<Face>,
-    /// The scan has finished (even when it found nothing).
-    scanned: bool,
-    /// Fonts the user added, in the order added.
-    user: Vec<UserFont>,
-    /// Where fonts added later are stored ([`load_user_fonts`]).
-    dir: Option<PathBuf>,
-    /// `system` followed by every user font's faces; rebuilt whenever either changes.
-    merged: Arc<Vec<Face>>,
-    /// Bumped when `merged` changes, so the UI rebinds and the font list refreshes.
-    generation: u64,
+static CATALOG: OnceLock<Vec<Face>> = OnceLock::new();
+
+/// The catalog of installed faces, scanned on first use. Blocks until the scan finishes.
+pub fn catalog() -> &'static [Face] {
+    CATALOG.get_or_init(|| scan_dirs(&system_font_dirs()))
 }
 
-static CATALOG: OnceLock<RwLock<Catalog>> = OnceLock::new();
-
-fn catalog_lock() -> &'static RwLock<Catalog> {
-    CATALOG.get_or_init(|| RwLock::new(Catalog::default()))
-}
-
-fn read_catalog() -> std::sync::RwLockReadGuard<'static, Catalog> {
-    catalog_lock().read().unwrap_or_else(|e| e.into_inner())
-}
-
-fn write_catalog() -> std::sync::RwLockWriteGuard<'static, Catalog> {
-    catalog_lock().write().unwrap_or_else(|e| e.into_inner())
-}
-
-impl Catalog {
-    /// Rebuild `merged` from the system and user faces, and bump the generation.
-    fn rebuild(&mut self) {
-        let mut faces: Vec<Face> = self.system.clone();
-        for u in &self.user {
-            faces.extend(u.faces.iter().cloned());
-        }
-        self.merged = Arc::new(faces);
-        self.generation = self.generation.wrapping_add(1);
-    }
-}
-
-/// The catalog of installed faces (the system's and the user's), scanned on first use. Blocks
-/// until the system scan finishes.
-pub fn catalog() -> Arc<Vec<Face>> {
-    {
-        let c = read_catalog();
-        if c.scanned {
-            return c.merged.clone();
-        }
-    }
-    let faces = scan_dirs(&system_font_dirs());
-    let mut c = write_catalog();
-    if !c.scanned {
-        c.system = faces;
-        c.scanned = true;
-        c.rebuild();
-    }
-    c.merged.clone()
-}
-
-/// The catalog if the system scan has finished, else `None` — never blocks, for use while painting.
-/// Cheap to call: it hands back a shared handle to the merged list.
-fn catalog_now() -> Option<Arc<Vec<Face>>> {
-    let c = read_catalog();
-    c.scanned.then(|| c.merged.clone())
+/// The catalog if the scan has finished, else `None` — never blocks, for use while painting.
+fn catalog_now() -> Option<&'static [Face]> {
+    CATALOG.get().map(Vec::as_slice)
 }
 
 /// Start cataloging the installed fonts on a background thread, so the first frame doesn't wait for
@@ -231,7 +222,7 @@ pub fn start_scan() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
         #[cfg(not(target_arch = "wasm32"))]
-        if !read_catalog().scanned {
+        if CATALOG.get().is_none() {
             // A failed spawn leaves the scan to the first blocking lookup.
             let _ = std::thread::Builder::new().name("font-scan".into()).spawn(|| {
                 catalog();
@@ -242,50 +233,53 @@ pub fn start_scan() {
 
 /// Whether the background scan has finished.
 pub fn scan_done() -> bool {
-    read_catalog().scanned
+    CATALOG.get().is_some()
 }
 
-/// A counter that changes whenever user fonts are added or removed (by any route), so the UI
-/// rebinds the fonts and refreshes the lists when it moves.
-pub fn generation() -> u64 {
-    read_catalog().generation
-}
-
-/// Put the catalog in a known, scanned state without walking the machine's font folders, so the
-/// user-font tests are hermetic. Tests hold [`TEST_LOCK`].
-#[cfg(test)]
-pub(crate) fn reset_for_test(system: Vec<Face>) {
-    let mut c = write_catalog();
-    c.system = system;
-    c.user.clear();
-    c.dir = None;
-    c.scanned = true;
-    c.rebuild();
-}
-
-/// The faces of one installed family, regular-weight first (the order roles pick from).
+/// The faces of one installed family, by any of its names, regular-weight first (the order roles
+/// pick from).
 pub fn faces_of(family: &str) -> Vec<Face> {
-    let Some(cat) = catalog_now() else { return Vec::new() };
-    let mut v: Vec<Face> = cat.iter().filter(|f| f.family.eq_ignore_ascii_case(family)).cloned().collect();
+    catalog_now().map(|cat| faces_named(cat, family)).unwrap_or_default()
+}
+
+/// The faces in `cat` that go by `wanted`. When two families claim one name the winner is fixed,
+/// not left to the scan's directory order: a family whose own (English) name it is wins, else the
+/// family of the first claiming face by path and index. Only the faces that carry the name are
+/// kept, so a legacy name (`"Arial Black"`, name ID 1) picks its own face out of its family.
+fn faces_named(cat: &[Face], wanted: &str) -> Vec<Face> {
+    let mut v: Vec<Face> = if cat.iter().any(|f| f.family.eq_ignore_ascii_case(wanted)) {
+        cat.iter().filter(|f| f.family.eq_ignore_ascii_case(wanted)).cloned().collect()
+    } else {
+        let owner = cat.iter().filter(|f| f.answers_to(wanted)).min_by(|a, b| a.path.cmp(&b.path).then(a.index.cmp(&b.index)));
+        match owner {
+            Some(o) => cat.iter().filter(|f| f.family.eq_ignore_ascii_case(&o.family) && f.answers_to(wanted)).cloned().collect(),
+            None => Vec::new(),
+        }
+    };
     v.sort_by(|a, b| a.weight.total_cmp(&b.weight).then(a.italic.cmp(&b.italic)).then(a.index.cmp(&b.index)));
     v
 }
 
 /// The subset of `names` that is installed, sorted and deduped. These are the families whose files
-/// get bound for a workbook.
+/// get bound for a workbook, under the name the workbook uses: that is the name
+/// [`cell_family`](crate::theme::cell_family) looks up, so `맑은 고딕` binds as `맑은 고딕`, not as
+/// the catalog's `Malgun Gothic`.
 pub fn installed_among(names: &[String]) -> Vec<String> {
-    let Some(cat) = catalog_now() else { return Vec::new() };
+    catalog_now().map(|cat| installed_in(cat, names)).unwrap_or_default()
+}
+
+/// [`installed_among`] over a given catalog. Names dedupe exactly, not case-folded: a role key is
+/// built from the cell's exact string, so `Calibri` and `calibri` each need their own binding (the
+/// font data behind them is shared, see [`face_key`]).
+fn installed_in(cat: &[Face], names: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     for wanted in names {
-        if !seen.insert(wanted.to_lowercase()) {
-            continue;
-        }
-        if let Some(f) = cat.iter().find(|f| f.family.eq_ignore_ascii_case(wanted)) {
-            out.push(f.family.clone());
+        if seen.insert(wanted.as_str()) && cat.iter().any(|f| f.answers_to(wanted)) {
+            out.push(wanted.clone());
         }
     }
-    out.sort_by_key(|a| a.to_lowercase());
+    out.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then_with(|| a.cmp(b)));
     out
 }
 
@@ -303,375 +297,6 @@ pub fn families() -> Vec<String> {
         if seen.insert(f.to_lowercase()) {
             out.push(f);
         }
-    }
-    out
-}
-
-/// Largest font file accepted (TrueType, OpenType or a collection).
-pub const MAX_FONT_FILE_BYTES: usize = 50 << 20;
-/// Most faces one file may add (collections hold several).
-const MAX_FACES_PER_FILE: usize = 256;
-/// Most user fonts at once.
-const MAX_USER_FONTS: usize = 1000;
-/// Extensions a picked or dropped font file may have (fonts are stored unwrapped).
-pub const FONT_FILE_EXTS: &[&str] = &["ttf", "otf", "ttc", "otc"];
-
-/// Is `name` (a file name or path) named like a font file?
-pub fn is_font_file_name(name: &str) -> bool {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    ext.is_some_and(|e| FONT_FILE_EXTS.contains(&e.as_str()))
-}
-
-/// The kind of font file `bytes` holds, from its signature.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FontFormat {
-    TrueType,
-    OpenType,
-    Collection,
-    /// A WOFF file: a web font this reads only to report it can't be used.
-    Woff,
-    /// A WOFF2 file: as above.
-    Woff2,
-}
-
-/// The font format `bytes` starts with, or `None` when it isn't a font file.
-pub fn sniff(bytes: &[u8]) -> Option<FontFormat> {
-    match bytes.get(..4)? {
-        [0, 1, 0, 0] | b"true" | b"typ1" => Some(FontFormat::TrueType),
-        b"OTTO" => Some(FontFormat::OpenType),
-        b"ttcf" => Some(FontFormat::Collection),
-        b"wOFF" => Some(FontFormat::Woff),
-        b"wOF2" => Some(FontFormat::Woff2),
-        _ => None,
-    }
-}
-
-/// Why a font couldn't be added or removed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum UserFontError {
-    Empty,
-    TooLarge { bytes: usize },
-    /// Not a font file this reads (TrueType, OpenType or a collection).
-    NotAFont,
-    /// A WOFF/WOFF2 file: web fonts aren't unwrapped here — pick the TTF/OTF instead.
-    WebFont,
-    /// A font file that doesn't parse, or has no usable face.
-    Unusable(String),
-    /// Every face in the file is already available.
-    AlreadyAvailable(Vec<String>),
-    TooMany,
-    /// The family isn't one the user added (installed fonts can't be removed).
-    NotUserFont(String),
-    /// Adding fonts at run time isn't available on this platform.
-    Unsupported,
-}
-
-impl std::fmt::Display for UserFontError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            UserFontError::Empty => write!(f, "the font file is empty"),
-            UserFontError::TooLarge { bytes } => {
-                write!(f, "the font file is too large ({} MB; at most {} MB)", bytes.div_ceil(1 << 20), MAX_FONT_FILE_BYTES >> 20)
-            }
-            UserFontError::NotAFont => write!(f, "not a font file (a TrueType, OpenType, TTC or OTC file)"),
-            UserFontError::WebFont => write!(f, "web fonts (WOFF/WOFF2) aren't supported; add the TrueType or OpenType file instead"),
-            UserFontError::Unusable(e) => write!(f, "the font couldn't be read: {e}"),
-            UserFontError::AlreadyAvailable(families) if families.is_empty() => write!(f, "the font is already available"),
-            UserFontError::AlreadyAvailable(families) => write!(f, "already available: {}", families.join(", ")),
-            UserFontError::TooMany => write!(f, "too many added fonts (at most {MAX_USER_FONTS}); remove some first"),
-            UserFontError::NotUserFont(family) => write!(f, "{family:?} isn't a font you added"),
-            UserFontError::Unsupported => write!(f, "adding fonts isn't available here"),
-        }
-    }
-}
-
-impl std::error::Error for UserFontError {}
-
-/// A font file the user added.
-#[derive(Clone, Debug, PartialEq)]
-pub struct UserFont {
-    /// Its file name in the user font folder (unique among the user fonts).
-    pub file: String,
-    /// The families it added (each once, in file order).
-    pub families: Vec<String>,
-    /// Where it is stored; `None` when it lasts for the session only.
-    pub path: Option<PathBuf>,
-    /// The faces it contributed to the catalog.
-    faces: Vec<Face>,
-}
-
-/// What [`install_font`] did.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Installed {
-    pub font: UserFont,
-    /// The font was added for this session but couldn't be stored for the next one.
-    pub warning: Option<String>,
-}
-
-/// The font file in `bytes` as plain OpenType (TTF/OTF/TTC) bytes after the size and signature
-/// checks. WOFF and WOFF2 are refused: they'd have to be unwrapped first, and this has no decoder.
-pub fn decode_font_file(bytes: &[u8]) -> Result<Vec<u8>, UserFontError> {
-    if bytes.is_empty() {
-        return Err(UserFontError::Empty);
-    }
-    if bytes.len() > MAX_FONT_FILE_BYTES {
-        return Err(UserFontError::TooLarge { bytes: bytes.len() });
-    }
-    match sniff(bytes) {
-        Some(FontFormat::TrueType | FontFormat::OpenType | FontFormat::Collection) => Ok(bytes.to_vec()),
-        Some(FontFormat::Woff | FontFormat::Woff2) => Err(UserFontError::WebFont),
-        None => Err(UserFontError::NotAFont),
-    }
-}
-
-/// Read a font file from `path`, refusing one larger than the cap before reading it.
-pub fn read_font_file(path: &str) -> Result<Vec<u8>, UserFontError> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = path;
-        Err(UserFontError::Unsupported)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        match std::fs::metadata(path) {
-            Ok(m) if m.len() > MAX_FONT_FILE_BYTES as u64 => {
-                Err(UserFontError::TooLarge { bytes: usize::try_from(m.len()).unwrap_or(usize::MAX) })
-            }
-            Ok(_) => std::fs::read(path).map_err(|e| UserFontError::Unusable(e.to_string())),
-            Err(e) => Err(UserFontError::Unusable(e.to_string())),
-        }
-    }
-}
-
-/// The distinct families of `faces`, in order.
-fn families_of(faces: &[Face]) -> Vec<String> {
-    let mut v: Vec<String> = Vec::new();
-    for f in faces {
-        if !v.iter().any(|g| g.eq_ignore_ascii_case(&f.family)) {
-            v.push(f.family.clone());
-        }
-    }
-    v
-}
-
-/// A file name for a user font from the name it came with: letters, digits, spaces, `-` and `_` of
-/// its stem (others become `_`, at most 64), and the extension of its unwrapped format.
-fn stored_name(name: &str, sfnt: &[u8]) -> String {
-    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
-    let stem = base.rsplit_once('.').map(|(s, _)| s).unwrap_or(base);
-    let mut clean: String = stem.chars().take(64).map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
-    clean = clean.trim().to_string();
-    if clean.is_empty() || clean.starts_with('-') {
-        clean = format!("font{clean}");
-    }
-    let ext = match sniff(sfnt) {
-        Some(FontFormat::OpenType) => "otf",
-        Some(FontFormat::Collection) => "ttc",
-        _ => "ttf",
-    };
-    format!("{clean}.{ext}")
-}
-
-/// `name`, or `name` with `-2`, `-3`… before its extension, the first that `taken` refuses.
-fn unique_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
-    if !taken(name) {
-        return name.to_string();
-    }
-    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
-    (2..10_000).map(|n| format!("{stem}-{n}.{ext}")).find(|n| !taken(n)).unwrap_or_else(|| format!("{stem}-x.{ext}"))
-}
-
-/// Write `bytes` to a new file in `dir` named `name` (or a numbered variant when that exists),
-/// through a temporary file so a crash never leaves half a font.
-#[cfg(not(target_arch = "wasm32"))]
-fn write_unique(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
-    std::fs::create_dir_all(dir)?;
-    let name = unique_name(name, |n| dir.join(n).exists());
-    let path = dir.join(&name);
-    let tmp = dir.join(format!(".{name}.part"));
-    std::fs::write(&tmp, bytes)?;
-    if let Err(e) = std::fs::rename(&tmp, &path) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e);
-    }
-    Ok(path)
-}
-
-/// Where session-only fonts go when the host named no folder (tests, the web): a private temp dir.
-#[cfg(not(target_arch = "wasm32"))]
-fn session_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("gridcraft-fonts-{}", std::process::id()))
-}
-
-/// Check the faces in `sfnt` (already decoded) and add the ones not already available, recording
-/// them as a user font stored at `path`.
-#[cfg(not(target_arch = "wasm32"))]
-fn register_user(file: &str, sfnt: &[u8], path: PathBuf) -> Result<UserFont, UserFontError> {
-    let found = file_faces(sfnt);
-    if found.is_empty() {
-        return Err(UserFontError::Unusable("no face with a family name".into()));
-    }
-    if found.len() > MAX_FACES_PER_FILE {
-        return Err(UserFontError::Unusable(format!("more than {MAX_FACES_PER_FILE} faces")));
-    }
-    let mut c = write_catalog();
-    if c.user.len() >= MAX_USER_FONTS {
-        return Err(UserFontError::TooMany);
-    }
-    let mut faces: Vec<Face> = Vec::new();
-    let mut all: Vec<String> = Vec::new();
-    for (index, family, style) in found {
-        if !all.iter().any(|f| f.eq_ignore_ascii_case(&family)) {
-            all.push(family.clone());
-        }
-        let weight = style_weight(&style);
-        let italic = style_italic(&style);
-        // A face whose family and style are already available is skipped: the installed baseline
-        // is never replaced, so documents not naming the added font keep their metrics.
-        let taken = c
-            .merged
-            .iter()
-            .any(|g| g.family.eq_ignore_ascii_case(&family) && (g.weight - weight).abs() < 1.0 && g.italic == italic);
-        if !taken {
-            faces.push(Face { family, path: path.clone(), index, weight, italic });
-        }
-    }
-    if faces.is_empty() {
-        return Err(UserFontError::AlreadyAvailable(all));
-    }
-    let font = UserFont { file: file.to_string(), families: families_of(&faces), path: Some(path), faces };
-    c.user.push(font.clone());
-    c.rebuild();
-    Ok(font)
-}
-
-/// Add the font file `bytes` (TTF, OTF, TTC or OTC) named `name` (its file name, for the stored
-/// copy). Every face is checked first; faces whose family and style are already available are
-/// skipped. With a user font folder (see [`load_user_fonts`]) the font is stored there too, for the
-/// next start; without one it lasts for the session.
-pub fn install_font(name: &str, bytes: &[u8]) -> Result<Installed, UserFontError> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (name, bytes);
-        Err(UserFontError::Unsupported)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let sfnt = decode_font_file(bytes)?;
-        let (dir, persistent) = match read_catalog().dir.clone() {
-            Some(d) => (d, true),
-            None => (session_dir(), false),
-        };
-        let path = write_unique(&dir, &stored_name(name, &sfnt), &sfnt).map_err(|e| UserFontError::Unusable(e.to_string()))?;
-        let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| stored_name(name, &sfnt));
-        // A file that adds nothing new is removed again, so the folder doesn't collect copies.
-        let font = match register_user(&file, &sfnt, path.clone()) {
-            Ok(f) => f,
-            Err(e) => {
-                let _ = std::fs::remove_file(&path);
-                return Err(e);
-            }
-        };
-        let warning = (!persistent).then(|| "added for this session only: no fonts folder to store it in".to_string());
-        Ok(Installed { font, warning })
-    }
-}
-
-/// The fonts the user added, in the order added.
-pub fn user_fonts() -> Vec<UserFont> {
-    read_catalog().user.clone()
-}
-
-/// The folder user fonts are stored in, if any ([`load_user_fonts`]).
-pub fn user_font_dir() -> Option<PathBuf> {
-    read_catalog().dir.clone()
-}
-
-/// Remove the user fonts that added `family`: their faces leave the font list and their stored
-/// files are deleted. Installed system fonts can't be removed.
-pub fn remove_user_font(family: &str) -> Result<Vec<UserFont>, UserFontError> {
-    let mut c = write_catalog();
-    let (gone, kept): (Vec<UserFont>, Vec<UserFont>) =
-        std::mem::take(&mut c.user).into_iter().partition(|u| u.families.iter().any(|f| f.eq_ignore_ascii_case(family)));
-    c.user = kept;
-    if gone.is_empty() {
-        return Err(UserFontError::NotUserFont(family.to_string()));
-    }
-    c.rebuild();
-    drop(c);
-    for u in &gone {
-        if let Some(p) = &u.path
-            && let Err(e) = std::fs::remove_file(p)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            log::warn!("couldn't delete the font file {}: {e}", p.display());
-        }
-    }
-    Ok(gone)
-}
-
-/// Use `dir` as the user font folder: load the fonts stored there (each checked like an added
-/// font; one that fails is logged and skipped) and store fonts added later there. Returns the
-/// fonts loaded and the files skipped (with why).
-pub fn load_user_fonts(dir: &Path) -> (Vec<UserFont>, Vec<(String, String)>) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = dir;
-        (Vec::new(), Vec::new())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        write_catalog().dir = Some(dir.to_path_buf());
-        let mut loaded = Vec::new();
-        let mut skipped = Vec::new();
-        let Ok(rd) = std::fs::read_dir(dir) else { return (loaded, skipped) };
-        let mut paths: Vec<PathBuf> = rd
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file())
-            .filter(|p| p.extension().and_then(|e| e.to_str()).is_some_and(|e| FONT_FILE_EXTS.contains(&e.to_ascii_lowercase().as_str())))
-            .collect();
-        paths.sort();
-        for p in paths {
-            let file = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let read = match std::fs::metadata(&p) {
-                Ok(m) if m.len() > MAX_FONT_FILE_BYTES as u64 => {
-                    Err(UserFontError::TooLarge { bytes: usize::try_from(m.len()).unwrap_or(usize::MAX) })
-                }
-                Ok(_) => std::fs::read(&p).map_err(|e| UserFontError::Unusable(e.to_string())),
-                Err(e) => Err(UserFontError::Unusable(e.to_string())),
-            };
-            match read.and_then(|b| decode_font_file(&b)).and_then(|sfnt| register_user(&file, &sfnt, p.clone())) {
-                Ok(f) => loaded.push(f),
-                Err(e) => {
-                    log::warn!("skipped the user font {}: {e}", p.display());
-                    skipped.push((file, e.to_string()));
-                }
-            }
-        }
-        (loaded, skipped)
-    }
-}
-
-/// The JSON form of a user font, as the `font.*` commands report it.
-pub fn font_json(font: &UserFont, warning: Option<String>) -> serde_json::Value {
-    serde_json::json!({
-        "file": font.file,
-        "families": font.families.clone(),
-        "faces": font.faces.iter().map(|f| serde_json::json!({"family": f.family, "weight": f.weight, "italic": f.italic})).collect::<Vec<_>>(),
-        "path": font.path.as_ref().map(|p| p.to_string_lossy().to_string()),
-        "warning": warning,
-    })
-}
-
-/// The `font.list` result: the user fonts, their folder, and (with `all`) every available family.
-pub fn list_json(all: bool) -> serde_json::Value {
-    let mut out = serde_json::json!({
-        "fonts": user_fonts().iter().map(|f| font_json(f, None)).collect::<Vec<_>>(),
-        "folder": user_font_dir().map(|p| p.to_string_lossy().to_string()),
-    });
-    if all {
-        out["families"] = serde_json::json!(families());
     }
     out
 }
@@ -698,13 +323,14 @@ fn pick_face(faces: &[Face], bold: bool, italic: bool) -> Option<&Face> {
     .or_else(|| faces.first())
 }
 
-/// A stable key for a face's font data, unique per file/index within the process.
-fn face_key(family: &str, face: &Face) -> String {
-    let file = face.path.file_name().and_then(|s| s.to_str()).unwrap_or("font");
-    format!("fnt-src:{family}:{file}:{}", face.index)
+/// A stable key for a face's font data, one per file and index: every name a family is bound under
+/// (`Malgun Gothic`, `맑은 고딕`) shares the data instead of loading the file again.
+fn face_key(face: &Face) -> String {
+    format!("fnt-src:{}:{}", face.path.display(), face.index)
 }
 
-/// Bind one installed family's faces into `fonts`, one egui family per cell role, and return the
+/// Bind one installed family's faces into `fonts` under `family` (the name the workbook uses), one
+/// egui family per cell role, and return the
 /// role keys that are now bound. A role with no exact face chains to the family's regular face, so
 /// no role is ever left pointing at missing data (egui panics on that). A family with no faces
 /// binds nothing.
@@ -719,33 +345,36 @@ pub fn bind_faces(fonts: &mut egui::FontDefinitions, family: &str, faces: &[Face
     let mut bound: Vec<String> = Vec::new();
     for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
         let Some(primary) = pick_face(faces, bold, italic) else { continue };
+        let role = role_key(family, bold, italic);
         let mut chain: Vec<String> = Vec::new();
+        // The face the role's text is actually drawn in: the first one whose file could be read.
+        let mut drawn: Option<&Face> = None;
         for face in [Some(primary), pick_face(faces, false, false)] {
             let Some(face) = face else { continue };
-            let key = face_key(family, face);
+            let key = face_key(face);
             if chain.contains(&key) {
                 continue;
             }
-            let Ok(bytes) = std::fs::read(&face.path) else { continue };
-            let mut fd = egui::FontData::from_owned(bytes);
-            fd.index = face.index;
-            fonts.font_data.entry(key.clone()).or_insert_with(|| std::sync::Arc::new(fd));
+            if !fonts.font_data.contains_key(&key) {
+                let Some(bytes) = read_font(&face.path) else { continue };
+                let mut fd = egui::FontData::from_owned(bytes);
+                fd.index = face.index;
+                fonts.font_data.insert(key.clone(), std::sync::Arc::new(fd));
+            }
             chain.push(key);
+            drawn.get_or_insert(face);
         }
-        if chain.is_empty() {
-            continue;
-        }
+        let Some(drawn) = drawn else { continue };
+        // Imitate what the drawn face lacks: italic when it is upright; bold when it is the family's
+        // plain face (the family has no bold of its own, or the bold file couldn't be read).
+        let own_bold = pick_face(faces, false, italic).is_none_or(|plain| face_key(plain) != face_key(primary));
+        set_synthetic(&role, SLANT, italic && !drawn.italic);
+        set_synthetic(&role, BOLD, bold && (face_key(drawn) != face_key(primary) || !own_bold));
         chain.extend(base.iter().cloned());
-        let role = role_key(family, bold, italic);
         fonts.families.insert(egui::FontFamily::Name(role.clone().into()), chain);
         bound.push(role);
     }
     bound
-}
-
-/// Bind every installed face of `family` (see [`bind_faces`]).
-pub fn bind_family(fonts: &mut egui::FontDefinitions, family: &str) -> Vec<String> {
-    bind_faces(fonts, family, &faces_of(family))
 }
 
 /// The role families currently bound to font data. `cell_family` consults this, so it never names a
@@ -758,12 +387,47 @@ fn bound() -> &'static std::sync::RwLock<HashSet<String>> {
 
 /// Record the role families a freshly built [`egui::FontDefinitions`] bound.
 pub fn set_bound(keys: impl IntoIterator<Item = String>) {
-    *bound().write().unwrap_or_else(|e| e.into_inner()) = keys.into_iter().collect();
+    *bound().write().unwrap_or_else(std::sync::PoisonError::into_inner) = keys.into_iter().collect();
 }
 
 /// Is this exact role family bound to font data?
 pub fn is_bound(role: &str) -> bool {
-    bound().read().unwrap_or_else(|e| e.into_inner()).contains(role)
+    bound().read().unwrap_or_else(std::sync::PoisonError::into_inner).contains(role)
+}
+
+/// Roles drawn with a face that lacks their slant or weight (Arial Black has one face only), as
+/// `{role}|slant` and `{role}|bold`. Excel imitates the missing style (observed in its PDF: a cell in
+/// Arial Black, bold italic, is slanted by 1/3 and outlined about 1/36 of its size thick).
+static SYNTHETIC: OnceLock<std::sync::RwLock<HashSet<String>>> = OnceLock::new();
+const SLANT: &str = "slant";
+const BOLD: &str = "bold";
+
+fn synthetic() -> &'static std::sync::RwLock<HashSet<String>> {
+    SYNTHETIC.get_or_init(|| std::sync::RwLock::new(HashSet::new()))
+}
+
+fn set_synthetic(role: &str, style: &str, on: bool) {
+    let mut set = synthetic().write().unwrap_or_else(|e| e.into_inner());
+    let key = format!("{role}|{style}");
+    if on {
+        set.insert(key);
+    } else {
+        set.remove(&key);
+    }
+}
+
+fn is_synthetic(role: &str, style: &str) -> bool {
+    is_bound(role) && synthetic().read().unwrap_or_else(|e| e.into_inner()).contains(&format!("{role}|{style}"))
+}
+
+/// Does italic text in this installed family have to be slanted when drawn (no italic face)?
+pub fn is_slanted(family: &str, bold: bool) -> bool {
+    is_synthetic(&role_key(family, bold, true), SLANT)
+}
+
+/// Does bold text in this installed family have to be thickened when drawn (no face of its own)?
+pub fn is_emboldened(family: &str, italic: bool) -> bool {
+    is_synthetic(&role_key(family, true, italic), BOLD)
 }
 
 /// Serializes tests that mutate the process-wide bound-family registry.
@@ -851,7 +515,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("Ubuntu-Light.ttf");
         std::fs::write(&path, epaint_default_fonts::UBUNTU_LIGHT).expect("write");
-        let face = Face { family: "Ubuntu".into(), path, index: 0, weight: 300.0, italic: false };
+        let face = Face { family: "Ubuntu".into(), names: vec!["Ubuntu".into()], path, index: 0, weight: 300.0, italic: false };
 
         let mut fonts = egui::FontDefinitions::default();
         let bound = bind_faces(&mut fonts, "Ubuntu", std::slice::from_ref(&face));
@@ -862,115 +526,192 @@ mod tests {
         }
         // A family with no faces binds nothing and never touches the map.
         assert!(bind_faces(&mut fonts, "No Such Font", &[]).is_empty());
+        std::fs::File::create(&face.path).expect("sparse file").set_len(MAX_FONT_FILE + 1).expect("oversized file");
+        assert!(read_font(&face.path).is_none(), "an oversized font is not read");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn fresh_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("gridcraft-user-fonts-{tag}-{}", std::process::id()));
+    #[test]
+    fn styles_a_family_has_no_face_for_are_imitated() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("gridcraft-fonts-synthetic-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
-        dir
-    }
-
-    #[test]
-    fn only_font_file_names_are_recognised() {
-        assert!(is_font_file_name("Arial.ttf") && is_font_file_name("/x/y.OTF") && is_font_file_name("a.TTC"));
-        assert!(!is_font_file_name("book.xlsx") && !is_font_file_name("noext") && !is_font_file_name("a.woff2"));
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn an_added_font_is_stored_listed_and_removable() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = fresh_dir("add");
-        reset_for_test(Vec::new());
-        load_user_fonts(&dir);
-        // Ubuntu Light is our test face (a real, bundled TTF): family "Ubuntu".
-        let r = install_font("Ubuntu-Light.ttf", epaint_default_fonts::UBUNTU_LIGHT).expect("install");
-        assert_eq!(r.font.families, ["Ubuntu"]);
-        assert!(r.warning.is_none(), "a folder was named, so it is stored: {:?}", r.warning);
-        let path = r.font.path.clone().expect("stored path");
-        assert!(path.exists() && path.starts_with(&dir));
-        // It shows in the font list and its faces are catalogued.
-        assert!(families().iter().any(|f| f == "Ubuntu"), "families: {:?}", families());
-        assert_eq!(faces_of("Ubuntu").len(), 1);
-        assert_eq!(user_fonts().len(), 1);
-        assert_eq!(user_font_dir().as_deref(), Some(dir.as_path()));
-        // Removing takes it out and deletes the stored file.
-        let gone = remove_user_font("Ubuntu").expect("remove");
-        assert_eq!(gone.len(), 1);
-        assert!(!path.exists(), "the stored file is deleted");
-        assert!(user_fonts().is_empty());
-        assert!(!families().iter().any(|f| f == "Ubuntu"));
-        // Removing it again is an error, not a panic.
-        assert!(matches!(remove_user_font("Ubuntu"), Err(UserFontError::NotUserFont(_))));
+        // One font file stands in for every face; each face is its own (path, index) by its name.
+        let face = |family: &str, file: &str, weight: f32, italic: bool| {
+            let path = dir.join(file);
+            std::fs::write(&path, epaint_default_fonts::UBUNTU_LIGHT).expect("write");
+            Face { family: family.into(), names: vec![family.into()], path, index: 0, weight, italic }
+        };
+        let mut fonts = egui::FontDefinitions::default();
+        // Like Arial Black: one face, whatever its weight.
+        let mut bound = bind_faces(&mut fonts, "One Face", &[face("One Face", "one.ttf", 900.0, false)]);
+        let full = [
+            face("Full", "full.ttf", 400.0, false),
+            face("Full", "full-b.ttf", 700.0, false),
+            face("Full", "full-i.ttf", 400.0, true),
+            face("Full", "full-bi.ttf", 700.0, true),
+        ];
+        bound.extend(bind_faces(&mut fonts, "Full", &full));
+        // Bold and italic faces whose files can't be read: the regular face draws them, imitated.
+        let gone = |file: &str, weight: f32, italic: bool| Face { path: dir.join(file), ..face("Gone", "gone.ttf", weight, italic) };
+        let broken = [face("Gone", "gone.ttf", 400.0, false), gone("missing-b.ttf", 700.0, false), gone("missing-i.ttf", 400.0, true)];
+        bound.extend(bind_faces(&mut fonts, "Gone", &broken));
+        set_bound(bound);
+        assert!(is_slanted("One Face", false) && is_slanted("One Face", true));
+        assert!(is_emboldened("One Face", false) && is_emboldened("One Face", true));
+        assert!(is_slanted("Gone", false) && is_emboldened("Gone", false), "the regular face stands in, imitated");
+        assert!(!is_slanted("Full", false) && !is_slanted("Full", true), "its own italic faces are drawn as they are");
+        assert!(!is_emboldened("Full", false) && !is_emboldened("Full", true), "its own bold faces are drawn as they are");
+        assert!(!is_slanted("Not Bound", false) && !is_emboldened("Not Bound", false));
+        set_bound([]);
+        assert!(!is_slanted("One Face", false) && !is_emboldened("One Face", false), "nothing is imitated once unbound");
         let _ = std::fs::remove_dir_all(&dir);
-        reset_for_test(Vec::new());
     }
 
+    /// A font that is just a table directory and a `name` table holding `records` as
+    /// `(Windows language id, name id, text)`: all [`file_faces`] reads.
     #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_face_already_available_is_refused_and_leaves_no_copy() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = fresh_dir("dup");
-        reset_for_test(vec![Face { family: "Ubuntu".into(), path: PathBuf::from("installed"), index: 0, weight: 300.0, italic: false }]);
-        load_user_fonts(&dir);
-        let r = install_font("Ubuntu-Light.ttf", epaint_default_fonts::UBUNTU_LIGHT);
-        assert_eq!(r, Err(UserFontError::AlreadyAvailable(vec!["Ubuntu".to_string()])), "a face already available is refused");
-        assert!(user_fonts().is_empty());
-        assert_eq!(std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0), 0, "no file is left behind");
-        let _ = std::fs::remove_dir_all(&dir);
-        reset_for_test(Vec::new());
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn damaged_and_web_font_files_are_refused() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = fresh_dir("bad");
-        reset_for_test(Vec::new());
-        load_user_fonts(&dir);
-        assert!(matches!(install_font("x.ttf", &[]), Err(UserFontError::Empty)));
-        assert!(matches!(install_font("x.ttf", b"not a font"), Err(UserFontError::NotAFont)));
-        assert!(matches!(install_font("x.woff", b"wOFF\x00\x01\x00\x00"), Err(UserFontError::WebFont)));
-        assert!(matches!(install_font("x.ttf", b"ttcf\x00\x01\x00\x00\xff\xff\xff\xff"), Err(UserFontError::Unusable(_))));
-        assert!(user_fonts().is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
-        reset_for_test(Vec::new());
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn stored_fonts_load_again_on_the_next_start() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = fresh_dir("load");
-        reset_for_test(Vec::new());
-        load_user_fonts(&dir);
-        install_font("Ubuntu-Light.ttf", epaint_default_fonts::UBUNTU_LIGHT).expect("install");
-        // A fresh catalog (the next launch) finds the stored file in the folder.
-        reset_for_test(Vec::new());
-        let (loaded, skipped) = load_user_fonts(&dir);
-        assert_eq!(loaded.len(), 1);
-        assert!(skipped.is_empty(), "skipped: {skipped:?}");
-        assert_eq!(loaded[0].families, ["Ubuntu"]);
-        assert!(families().iter().any(|f| f == "Ubuntu"));
-        let _ = std::fs::remove_dir_all(&dir);
-        reset_for_test(Vec::new());
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn without_a_folder_a_font_lasts_for_the_session_only() {
-        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        reset_for_test(Vec::new());
-        // No `load_user_fonts`: the catalog has no folder, so the add is session-only.
-        let r = install_font("Ubuntu-Light.ttf", epaint_default_fonts::UBUNTU_LIGHT).expect("install");
-        assert!(r.warning.is_some(), "a session-only add warns");
-        assert!(families().iter().any(|f| f == "Ubuntu"));
-        if let Some(p) = &r.font.path {
-            let _ = std::fs::remove_file(p);
+    fn font_with_names(records: &[(u16, u16, &str)]) -> Vec<u8> {
+        fn be(v: &mut Vec<u8>, x: u16) {
+            v.extend_from_slice(&x.to_be_bytes());
         }
-        reset_for_test(Vec::new());
+        let mut name: Vec<u8> = Vec::new();
+        let mut strings: Vec<u8> = Vec::new();
+        for x in [0, records.len() as u16, (6 + 12 * records.len()) as u16] {
+            be(&mut name, x);
+        }
+        for (language, id, text) in records {
+            let utf16: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+            // Platform 3 (Windows), encoding 1 (Unicode BMP).
+            for x in [3, 1, *language, *id, utf16.len() as u16, strings.len() as u16] {
+                be(&mut name, x);
+            }
+            strings.extend(utf16);
+        }
+        name.extend(strings);
+        let mut font: Vec<u8> = 0x0001_0000u32.to_be_bytes().to_vec();
+        for x in [1, 16, 0, 0] {
+            be(&mut font, x);
+        }
+        font.extend(b"name");
+        font.extend(0u32.to_be_bytes());
+        font.extend(28u32.to_be_bytes());
+        font.extend((name.len() as u32).to_be_bytes());
+        font.extend(name);
+        font
+    }
+
+    const EN: u16 = 0x0409;
+    const KO: u16 = 0x0412;
+
+    fn face(family: &str, names: &[&str], path: &str, weight: f32) -> Face {
+        Face { family: family.into(), names: names.iter().map(|s| s.to_string()).collect(), path: path.into(), index: 0, weight, italic: false }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_face_keeps_its_family_names_in_every_language() {
+        // Korean Excel saves `맑은 고딕`, so the Korean name has to be kept next to the English one (#1898).
+        let font = font_with_names(&[(EN, 1, "Malgun Gothic"), (EN, 2, "Regular"), (KO, 1, "맑은 고딕"), (KO, 2, "보통")]);
+        let faces = file_faces(&font);
+        assert_eq!(faces.len(), 1);
+        let (_, family, names, style) = &faces[0];
+        assert_eq!(family, "Malgun Gothic", "the font list keeps the English name");
+        assert_eq!(names, &["Malgun Gothic", "맑은 고딕"]);
+        assert_eq!(style, "Regular");
+
+        // Both name IDs are kept: a legacy family name (ID 1) names a single face (#1606).
+        let font = font_with_names(&[(EN, 1, "Noto Sans KR Medium"), (EN, 2, "Regular"), (EN, 16, "Noto Sans KR"), (EN, 17, "Medium")]);
+        let (_, family, names, _) = &file_faces(&font)[0];
+        assert_eq!(family, "Noto Sans KR");
+        assert_eq!(names, &["Noto Sans KR", "Noto Sans KR Medium"]);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_name_table_full_of_names_is_capped() {
+        let texts: Vec<String> = (0..100).map(|i| format!("Family {i}")).collect();
+        let records: Vec<(u16, u16, &str)> = texts.iter().enumerate().map(|(i, t)| (0x0400 + i as u16, 1, t.as_str())).collect();
+        let (_, _, names, _) = &file_faces(&font_with_names(&records))[0];
+        assert_eq!(names.len(), MAX_FAMILY_NAMES);
+    }
+
+    #[test]
+    fn a_family_is_found_by_any_of_its_names() {
+        let names = ["Malgun Gothic", "맑은 고딕"];
+        let cat = [face("Malgun Gothic", &names, "malgunbd.ttf", 700.0), face("Malgun Gothic", &names, "malgun.ttf", 400.0)];
+        for wanted in ["Malgun Gothic", "malgun gothic", "맑은 고딕"] {
+            let found: Vec<f32> = faces_named(&cat, wanted).iter().map(|f| f.weight).collect();
+            assert_eq!(found, [400.0, 700.0], "{wanted:?}: both faces, regular first");
+        }
+        assert!(faces_named(&cat, "맑은").is_empty(), "a part of a name is not a name");
+        assert!(faces_named(&cat, "").is_empty());
+    }
+
+    #[test]
+    fn a_name_two_families_claim_has_a_fixed_owner() {
+        let a = face("Alpha", &["Alpha", "공유"], "a/alpha.ttf", 400.0);
+        let b = face("Beta", &["Beta", "공유"], "b/beta.ttf", 400.0);
+        // Whatever order the scan saw the files in, the first by path wins.
+        for cat in [[a.clone(), b.clone()], [b.clone(), a.clone()]] {
+            let found = faces_named(&cat, "공유");
+            assert_eq!(found.iter().map(|f| f.family.as_str()).collect::<Vec<_>>(), ["Alpha"]);
+        }
+        // A family's own name beats another family's alias, even one scanned earlier.
+        let c = face("Gamma", &["Gamma", "Beta"], "0/gamma.ttf", 400.0);
+        let found = faces_named(&[c, b], "Beta");
+        assert_eq!(found.iter().map(|f| f.family.as_str()).collect::<Vec<_>>(), ["Beta"]);
+    }
+
+    #[test]
+    fn a_legacy_name_picks_its_own_face_out_of_the_family() {
+        let cat = [
+            face("Noto Sans KR", &["Noto Sans KR"], "NotoSansKR-Regular.otf", 400.0),
+            face("Noto Sans KR", &["Noto Sans KR", "Noto Sans KR Medium"], "NotoSansKR-Medium.otf", 500.0),
+        ];
+        assert_eq!(faces_named(&cat, "Noto Sans KR").len(), 2);
+        let medium = faces_named(&cat, "Noto Sans KR Medium");
+        assert_eq!(medium.iter().map(|f| f.weight).collect::<Vec<_>>(), [500.0]);
+    }
+
+    #[test]
+    fn installed_names_are_kept_as_the_workbook_spells_them() {
+        // The binding is keyed on the name `cell_family` looks up, so every spelling in use is
+        // returned as written: the English and the Korean name both bind, over the same faces.
+        let cat = [face("Malgun Gothic", &["Malgun Gothic", "맑은 고딕"], "malgun.ttf", 400.0)];
+        let used: Vec<String> = ["맑은 고딕", "Malgun Gothic", "Not Installed", "맑은 고딕", "malgun gothic"].map(String::from).to_vec();
+        assert_eq!(installed_in(&cat, &used), ["Malgun Gothic", "malgun gothic", "맑은 고딕"]);
+        assert!(installed_in(&[], &used).is_empty());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_family_bound_under_two_names_shares_its_font_data() {
+        let dir = std::env::temp_dir().join(format!("gridcraft-fonts-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("Ubuntu-Light.ttf");
+        std::fs::write(&path, epaint_default_fonts::UBUNTU_LIGHT).expect("write");
+        let f = Face { family: "Ubuntu".into(), names: vec!["Ubuntu".into(), "우분투".into()], path, index: 0, weight: 300.0, italic: false };
+
+        let mut fonts = egui::FontDefinitions::default();
+        let before = fonts.font_data.len();
+        let mut bound = bind_faces(&mut fonts, "Ubuntu", std::slice::from_ref(&f));
+        bound.extend(bind_faces(&mut fonts, "우분투", std::slice::from_ref(&f)));
+        assert!(bound.contains(&role_key("우분투", false, false)), "bound under the workbook's name");
+        assert!(bound.contains(&role_key("Ubuntu", true, true)));
+        assert_eq!(fonts.font_data.len(), before + 1, "one file, loaded once");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// On a Windows machine with Malgun Gothic, the real file carries its Korean name.
+    #[cfg(windows)]
+    #[test]
+    fn malgun_gothic_answers_to_its_korean_name_when_installed() {
+        let root = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        let Ok(data) = std::fs::read(root.join("Fonts").join("malgun.ttf")) else { return };
+        let faces = file_faces(&data);
+        assert!(faces.iter().any(|(_, family, names, _)| family == "Malgun Gothic" && names.iter().any(|n| n == "맑은 고딕")), "{faces:?}");
     }
 }

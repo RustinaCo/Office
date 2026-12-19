@@ -8,26 +8,37 @@
 
 [English](README.md) · [فارسی](README.fa.md) · [Write](Write/README.md) · [Tables](Tables/README.md) · [Slides](Slides/README.md)
 
-[![Platform: Android 10+](https://img.shields.io/badge/Android-10%2B%20(arm64)-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/RustinaCo/Office/releases)
+[![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%2B%20armv7)-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/RustinaCo/Office/releases)
 [![Written in Rust](https://img.shields.io/badge/written%20in-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
-[![Latest Release](https://img.shields.io/badge/release-v1.1.0-2b47b5?style=for-the-badge&logo=github)](https://github.com/RustinaCo/Office/releases/tag/v1.1.0)
+[![Latest Release](https://img.shields.io/badge/release-v1.2.0-2b47b5?style=for-the-badge&logo=github)](https://github.com/RustinaCo/Office/releases/tag/v1.2.0)
 [![No account](https://img.shields.io/badge/account-none-2ea44f?style=for-the-badge)](#چرا-رستینا-آفیس)
 [![No network permission](https://img.shields.io/badge/network%20permission-none-2ea44f?style=for-the-badge)](#چرا-رستینا-آفیس)
 
-### 📲 [دانلود مستقیم برنامه‌ها (نسخه رسمی v1.1.0)](https://github.com/RustinaCo/Office/releases/tag/v1.1.0)
+### 📲 [دانلود مستقیم برنامه‌ها (نسخه رسمی v1.2.0)](https://github.com/RustinaCo/Office/releases/tag/v1.2.0)
 
-| برنامه | کاربرد و پسوندها | حجم فایل | لینک دانلود مستقیم |
+| برنامه | کاربرد و پسوندها | معماری و پشتیبانی | لینک دانلود مستقیم |
 | :--- | :--- | :--- | :--- |
-| **Rustina Write** | واژه‌پرداز اسناد (`.docx`, `.odt`, `.txt`, `.pdf`) | **۱۹.۱ مگابایت** | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.1.0/Rustina-Write-1.1.0.apk) |
-| **Rustina Tables** | اکسل و جداول محاسباتی (`.xlsx`, `.csv`, `.tsv`, `.pdf`) | **۹.۴ مگابایت** | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.1.0/Rustina-Tables-1.1.0.apk) |
-| **Rustina Slides** | پاورپوینت و ارائه‌ها (`.pptx`, `.pdf`, `.png`) | **۱۳.۰ مگابایت** | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.1.0/Rustina-Slides-1.1.0.apk) |
+| **Rustina Write** | واژه‌پرداز اسناد (`.docx`, `.odt`, `.txt`, `.pdf`) | `arm64-v8a` + `armeabi-v7a` (اندروید ۷+) | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Write-1.2.0.apk) |
+| **Rustina Tables** | اکسل و جداول محاسباتی (`.xlsx`, `.csv`, `.tsv`, `.pdf`) | `arm64-v8a` + `armeabi-v7a` (اندروید ۷+) | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Tables-1.2.0.apk) |
+| **Rustina Slides** | پاورپوینت و ارائه‌ها (`.pptx`, `.pdf`, `.png`) | `arm64-v8a` + `armeabi-v7a` (اندروید ۷+) | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Slides-1.2.0.apk) |
 
 </div>
 
 ---
 
 <div dir="rtl">
+
+## 🚀 تغییرات نسخه جدید (v1.2.0 — همگام‌سازی هسته، پشتیبانی اندروید ۷+ و رفع کامل مشکلات عمودی/افقی)
+
+- **همگام‌سازی با آخرین تغییرات هسته (دسامبر ۲۰۲۶)**:
+  - به‌روزرسانی کامل هر سه برنامه (**Write**، **Tables** و **Slides**) با آخرین بهبودهای موتور رندر، پوسته `craft-libs` و پشتیبانی بومی جهت‌دهی متن فارسی/عربی (`egui` BiDi).
+- **نسخه یونیورسال برای تمام گوشی‌های اندروید ۷ به بالا (`arm64-v8a` + `armeabi-v7a`)**:
+  - کاهش `min_sdk_version` به ۲۴ (اندروید ۷.۰) و قرار دادن هر دو معماری ۶۴ بیتی و ۳۲ بیتی در یک فایل APK برای نصب بی‌دردسر روی تمام دستگاه‌ها.
+- **بهینه‌سازی کامل حالت افقی (Landscape) و عمودی (Portrait)**:
+  - **Tables**: افزودن نوارهای عمودی اسکرول‌پذیر در حالت افقی برای دسترسی کامل به تغییر تم (Dark Mode)، اشتراک‌گذاری، کامنت و جستجو بدون بیرون‌زدگی از صفحه؛ اسکرول افقی تب‌های ریبون در حالت عمودی به همراه دکمه باز/بسته کردن ریبون و بزرگ‌تر شدن دستگیره انتخاب سلول (۳۲ پیکسل).
+  - **Slides**: افزودن نوارهای اسکرول‌پذیر در حالت افقی، فعال‌سازی منوی `...` برای دسترسی به تب‌های مخفی ریبون در حالت عمودی (`Slide Show`، `Record`، `Review`، `View`) و جمع‌وجور شدن دکمه `Present`.
+  - **Write**: افزودن دکمه سریع تغییر تم روشن/تاریک در نوار بالا و نوار عمودی حالت افقی، بهینه‌سازی نوار وضعیت در صفحه کوچک و بسته بودن پیش‌فرض ریبون در اولین اجرا.
 
 ## 🚀 تغییرات نسخه جدید (v1.1.0 — ارگونومی لمسی و پشتیبانی فارسی)
 

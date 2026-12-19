@@ -8,24 +8,35 @@ Word Processor · Spreadsheet · Presentations
 
 [English](README.md) · [فارسی](README.fa.md) · [Write](Write/README.md) · [Tables](Tables/README.md) · [Slides](Slides/README.md)
 
-[![Platform: Android 10+](https://img.shields.io/badge/Android-10%2B%20(arm64)-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/RustinaCo/Office/releases)
+[![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%2B%20armv7)-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/RustinaCo/Office/releases)
 [![Written in Rust](https://img.shields.io/badge/written%20in-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
-[![Latest Release](https://img.shields.io/badge/release-v1.1.0-2b47b5?style=for-the-badge&logo=github)](https://github.com/RustinaCo/Office/releases/tag/v1.1.0)
+[![Latest Release](https://img.shields.io/badge/release-v1.2.0-2b47b5?style=for-the-badge&logo=github)](https://github.com/RustinaCo/Office/releases/tag/v1.2.0)
 [![No account](https://img.shields.io/badge/account-none-2ea44f?style=for-the-badge)](#why-rustina-office)
 [![No network permission](https://img.shields.io/badge/network%20permission-none-2ea44f?style=for-the-badge)](#why-rustina-office)
 
-### 📲 [Download Latest APKs (v1.1.0 Release)](https://github.com/RustinaCo/Office/releases/tag/v1.1.0)
+### 📲 [Download Latest APKs (v1.2.0 Release)](https://github.com/RustinaCo/Office/releases/tag/v1.2.0)
 
-| App | Purpose | Size | Direct Download |
+| App | Purpose | Architectures | Direct Download |
 | :--- | :--- | :--- | :--- |
-| **Rustina Write** | Documents (`.docx`, `.odt`, `.txt`, `.pdf`) | **19.1 MB** | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.1.0/Rustina-Write-1.1.0.apk) |
-| **Rustina Tables** | Spreadsheets (`.xlsx`, `.csv`, `.tsv`, `.pdf`) | **9.4 MB** | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.1.0/Rustina-Tables-1.1.0.apk) |
-| **Rustina Slides** | Presentations (`.pptx`, `.pdf`, `.png`) | **13.0 MB** | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.1.0/Rustina-Slides-1.1.0.apk) |
+| **Rustina Write** | Documents (`.docx`, `.odt`, `.txt`, `.pdf`) | `arm64-v8a` + `armeabi-v7a` (Android 7+) | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Write-1.2.0.apk) |
+| **Rustina Tables** | Spreadsheets (`.xlsx`, `.csv`, `.tsv`, `.pdf`) | `arm64-v8a` + `armeabi-v7a` (Android 7+) | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Tables-1.2.0.apk) |
+| **Rustina Slides** | Presentations (`.pptx`, `.pdf`, `.png`) | `arm64-v8a` + `armeabi-v7a` (Android 7+) | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Slides-1.2.0.apk) |
 
 </div>
 
 ---
+
+## 🚀 What's New in v1.2.0 (Upstream Sync, Universal Android 7+ & Mobile Portrait/Landscape Polish)
+
+- **Upstream Engine & UI Sync (Dec 2026)**:
+  - Synced all three applications (**Write**, **Tables**, **Slides**) with the latest upstream improvements, `craft-libs` shell/canvas upgrades, and native `storytold/egui` BiDi text direction support.
+- **Universal Android 7.0+ Support (`arm64-v8a` + `armeabi-v7a`)**:
+  - Lowered `min_sdk_version` to `24` (Android 7.0) and bundled both 64-bit (`arm64-v8a`) and 32-bit (`armeabi-v7a`) native libraries in each APK so all Android phones and tablets can install directly.
+- **Responsive Phone Landscape Rails & Portrait Layout Fixes**:
+  - **Tables**: Restored vertically-scrollable left `title_rail` and right `footer_rail` in Landscape so **Dark Mode**, **Share**, **Comments**, **Search**, and sheet controls never clip off-screen; made Portrait title bar and ribbon tabs horizontally scrollable with pinned collapse button and enlarged **32px Fill Handle** touch target.
+  - **Slides**: Added vertically-scrollable Landscape `title_rail` & `status_rail`, enabled `RibbonFit::Reduce` overflow menu for hidden Portrait tabs (`Slide Show`, `Record`, `Review`, `View`), and compacted the `Present` button on narrow Portrait screens.
+  - **Write**: Added quick **Dark/Light Mode** toggle in both Portrait TitleBar and Landscape `title_rail`, added vertically-scrollable Landscape `title_rail` & `status_rail`, compacted `AutoSave` on narrow Portrait screens, and defaulted ribbon to collapsed on first launch.
 
 ## 🚀 What's New in v1.1.0 (Mobile Gestures & BiDi Release)
 

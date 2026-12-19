@@ -2,13 +2,19 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Cursor, Read, Write};
+use std::sync::Arc;
 
 use crate::DocxError;
 use crate::xml::{self, El};
 
 /// Largest single part we decompress.
 pub const MAX_PART: u64 = 256 * 1024 * 1024;
-/// Largest total of all decompressed parts.
+/// Largest total of all decompressed parts. Real manuscripts pass 512 MiB with their pictures (a
+/// 100 MB thesis unpacks to 580 MiB of EMF figures, and Word opens it); the web app's 32-bit memory
+/// keeps the lower limit.
+#[cfg(not(target_arch = "wasm32"))]
+pub const MAX_TOTAL: u64 = 1024 * 1024 * 1024;
+#[cfg(target_arch = "wasm32")]
 pub const MAX_TOTAL: u64 = 512 * 1024 * 1024;
 /// Most zip entries we look at.
 pub const MAX_ENTRIES: usize = 20_000;
@@ -30,6 +36,8 @@ pub mod rt {
     pub const ENDNOTES: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes";
     pub const COMMENTS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments";
     pub const COMMENTS_EX: &str = "http://schemas.microsoft.com/office/2011/relationships/commentsExtended";
+    pub const COMMENTS_IDS: &str = "http://schemas.microsoft.com/office/2016/09/relationships/commentsIds";
+    pub const COMMENTS_EXTENSIBLE: &str = "http://schemas.microsoft.com/office/2018/08/relationships/commentsExtensible";
     pub const HEADER: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header";
     pub const FOOTER: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
     pub const IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
@@ -42,6 +50,38 @@ pub mod rt {
     pub const DIAGRAM_QUICK_STYLE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramQuickStyle";
     pub const DIAGRAM_COLORS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramColors";
     pub const CUSTOM_XML: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml";
+    pub const GLOSSARY: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/glossaryDocument";
+}
+
+/// Content type of a glossary document part (ECMA-376 Part 1 §11.3.8).
+pub const GLOSSARY_CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.glossary+xml";
+/// `Document::passthrough` key: a fingerprint of `Document::glossary` as read, so a save can tell
+/// an untouched glossary (written back verbatim) from an edited one (written from the model).
+/// Not a package part: WordCraft's own bookkeeping.
+pub const GLOSSARY_READ: &str = "wordcraft:glossary.read";
+/// Most building blocks read from one glossary.
+pub const MAX_GLOSSARY_ENTRIES: usize = 10_000;
+/// The glossary entry types `w:type` takes (ST_DocPartType); others aren't kept.
+pub const GLOSSARY_TYPES: [&str; 7] = ["none", "normal", "autoExp", "toolbar", "speller", "formFld", "bbPlcHdr"];
+/// The insertion behaviours `w:behavior` takes (ST_DocPartBehavior); others aren't kept.
+pub const GLOSSARY_BEHAVIORS: [&str; 3] = ["content", "p", "pg"];
+
+/// A fingerprint of `glossary` (FNV-1a over its debug form): stable across runs and builds that
+/// keep the model's shape, and cheap (nothing is allocated).
+pub fn glossary_fingerprint(glossary: &[wordcraft_doc::BuildingBlock]) -> String {
+    struct Fnv(u64);
+    impl std::fmt::Write for Fnv {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            for b in s.bytes() {
+                self.0 = (self.0 ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+            }
+            Ok(())
+        }
+    }
+    let mut h = Fnv(0xcbf2_9ce4_8422_2325);
+    // Writing into `Fnv` never fails.
+    let _ = std::fmt::Write::write_fmt(&mut h, format_args!("{glossary:?}"));
+    format!("{:016x}", h.0)
 }
 
 /// `Document::passthrough` key for a macro project, kept as opaque bytes (never parsed or run).
@@ -58,9 +98,26 @@ pub const MAX_VBA_RELATED: usize = 64;
 /// types and own relationships, as [`EmbeddedManifest`] lines. Each part's bytes are kept under its
 /// part name. Not a package part: WordCraft's own bookkeeping.
 pub const EMBEDDED_PARTS: &str = "wordcraft:embedded.parts";
+/// The font table kept from a file (read by `Reader::keep_part_tree`), with the fonts it embeds.
+pub const FONT_TABLE_PART: &str = "word/fontTable.xml";
 /// Custom XML roots kept by the package (P) or main document (D): `owner\ttype\tpart`.
 /// Their opaque bytes and related parts use the same bounded manifest as embedded objects.
 pub const CUSTOM_XML_ROOTS: &str = "wordcraft:customXml.roots";
+/// The original `word/settings.xml` when it holds settings the model doesn't (merged into on
+/// save by `write::settings_merge`). Not a package part: WordCraft's own bookkeeping.
+pub const SETTINGS_ORIG: &str = "wordcraft:settings.orig";
+/// Extended properties (`docProps/app.xml`) the model doesn't hold but a save keeps
+/// ([`APP_KEPT_PROPS`]): `name\tvalue` lines. Not a package part: WordCraft's own bookkeeping.
+pub const APP_KEPT: &str = "wordcraft:app.kept";
+/// The `docProps/app.xml` properties carried over from the file. Counts (pages, lines,
+/// characters, editing time) and the producing application's version are not: they describe
+/// the file Word saved, not the one WordCraft writes.
+pub const APP_KEPT_PROPS: &[&str] =
+    &["Template", "Manager", "Company", "HyperlinkBase", "ScaleCrop", "LinksUpToDate", "SharedDoc", "HyperlinksChanged"];
+/// Parts WordCraft doesn't model, carried verbatim: `owner\ttype\tpart` lines (owner `P` for
+/// the package, `D` for the main document), with their bytes and relationships in the
+/// [`EmbeddedManifest`]. Not a package part: WordCraft's own bookkeeping.
+pub const UNMODELLED_ROOTS: &str = "wordcraft:unmodelled.roots";
 /// Most parts we carry along for a file's embedded objects.
 pub const MAX_EMBEDDED_PARTS: usize = 4096;
 /// Most relationships we keep for one such part.
@@ -135,9 +192,10 @@ pub fn rel_is(t: &str, full: &str) -> bool {
     t == full || tail(t) == tail(full)
 }
 
-/// The decompressed parts of a package (bounded).
+/// The decompressed parts of a package (bounded). Shared, so a part the document keeps as it is (a
+/// picture, an embedded object) is handed over rather than copied.
 pub struct Package {
-    files: BTreeMap<String, Vec<u8>>,
+    files: BTreeMap<String, Arc<Vec<u8>>>,
 }
 
 impl Package {
@@ -176,10 +234,15 @@ impl Package {
                 continue;
             }
             if buf.len() as u64 > room {
-                return Err(DocxError::Limit(format!("part {name} decompresses past the size limit")));
+                // Name what overflowed: this part alone, or all the parts together.
+                return Err(DocxError::Limit(if buf.len() as u64 > max_part {
+                    format!("part {name} decompresses to more than {} MiB", max_part >> 20)
+                } else {
+                    format!("the parts decompress to more than {} MiB in all", max_total >> 20)
+                }));
             }
             total = total.saturating_add(buf.len() as u64);
-            files.insert(name, buf);
+            files.insert(name, Arc::new(buf));
         }
         Ok(Package { files })
     }
@@ -187,16 +250,22 @@ impl Package {
     /// A package from parts already in memory (a Flat OPC file, a converted document), by part
     /// name without the leading `/`.
     pub fn from_parts(files: BTreeMap<String, Vec<u8>>) -> Package {
-        Package { files }
+        Package { files: files.into_iter().map(|(name, bytes)| (name, Arc::new(bytes))).collect() }
     }
 
     /// Part bytes by name (leading `/` ignored; case-insensitive fallback).
     pub fn get(&self, name: &str) -> Option<&[u8]> {
+        self.get_shared(name).map(|v| v.as_slice())
+    }
+
+    /// [`Package::get`], as the shared bytes themselves: for a part the document keeps whole, which
+    /// then costs no copy (a picture document's pictures used to be held twice while it opened).
+    pub fn get_shared(&self, name: &str) -> Option<&Arc<Vec<u8>>> {
         let n = name.trim_start_matches('/');
         if let Some(v) = self.files.get(n) {
             return Some(v);
         }
-        self.files.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v.as_slice())
+        self.files.iter().find(|(k, _)| k.eq_ignore_ascii_case(n)).map(|(_, v)| v)
     }
 
     pub fn xml(&self, name: &str) -> Result<Option<El>, DocxError> {
@@ -362,6 +431,17 @@ mod tests {
         assert!(Package::open_limited(&z, 10_000_000, 10_000_000).is_ok());
     }
 
+    /// Pictures that are each well within the part limit but pass the total name the total, not
+    /// whichever picture happened to cross it.
+    #[test]
+    fn the_total_limit_is_reported_as_the_total() {
+        let pic = vec![b' '; 600 << 10];
+        let z = zip_of(&[("word/media/image1.emf", pic.clone()), ("word/media/image2.emf", pic)]);
+        let Err(DocxError::Limit(e)) = Package::open_limited(&z, 1 << 20, 1 << 20) else { panic!("over the total") };
+        assert_eq!(e, "the parts decompress to more than 1 MiB in all");
+        assert!(Package::open_limited(&z, 1 << 20, 2 << 20).is_ok());
+    }
+
     #[test]
     fn lying_declared_size_is_rejected_or_bounded() {
         let mut z = zip_of(&[("a.xml", b"<a/>".to_vec())]);
@@ -379,6 +459,27 @@ mod tests {
             Err(_) => {}
             Ok(p) => assert!(p.get("a.xml").is_none_or(|b| b.len() < 1024)),
         }
+    }
+
+    #[test]
+    fn the_document_shares_its_pictures_with_the_package() {
+        // Each picture was copied out of the package, so a picture document held its pictures
+        // twice while it opened, and left the package's copies behind as freed memory.
+        let ns = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture""#;
+        let document = format!(
+            r#"<w:document {ns}><w:body><w:p><w:r><w:drawing><wp:inline><wp:extent cx="635000" cy="635000"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="rIdImg"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:body></w:document>"#
+        );
+        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pic.png"/></Relationships>"#;
+        let z = zip_of(&[
+            ("word/document.xml", document.into_bytes()),
+            ("word/_rels/document.xml.rels", rels.as_bytes().to_vec()),
+            ("word/media/pic.png", b"\x89PNG picture bytes".to_vec()),
+        ]);
+        let pkg = Package::open(&z).unwrap();
+        let doc = crate::read::read_opened(&pkg).unwrap();
+        let held = doc.media.values().next().expect("the picture is read");
+        assert!(Arc::ptr_eq(held, pkg.get_shared("word/media/pic.png").unwrap()), "the same bytes, not a copy");
+        assert_eq!(pkg.get("/WORD/media/PIC.png"), Some(&b"\x89PNG picture bytes"[..]), "lookups are unchanged");
     }
 
     #[test]

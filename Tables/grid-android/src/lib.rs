@@ -173,6 +173,7 @@ impl GridAndroidApp {
             // way to scale the whole UI up for touch.
             if !load_prefs(&mut app) {
                 app.ui.interface_scale = TOUCH_INTERFACE_SCALE;
+                app.ui.ribbon_collapsed = true;
             }
         }
         GridAndroidApp(app)
@@ -309,8 +310,8 @@ impl eframe::App for GridAndroidApp {
         }
     }
 
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
-        self.0.raw_input_hook(raw);
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.0.raw_input_hook(ctx, raw);
         #[cfg(target_os = "android")]
         inject_double_click(raw);
         // Files dropped on the window open as workbooks (desktop; no-op on Android).
@@ -335,7 +336,7 @@ impl eframe::App for GridAndroidApp {
             // its own light/dark preference, independent of the OS setting),
             // re-applied on change. White bars + dark icons in light mode and
             // vice versa; the bars are never hidden.
-            let dark = self.0.effective_dark;
+            let dark = ui.style().visuals.dark_mode;
             if !BARS_SET.load(Ordering::SeqCst) || BARS_DARK.load(Ordering::SeqCst) != dark {
                 bridge::style_bars(dark);
                 BARS_DARK.store(dark, Ordering::SeqCst);

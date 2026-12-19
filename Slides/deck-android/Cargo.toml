@@ -17,10 +17,11 @@ path = "src/main.rs"
 # Same engine + UI crates as the desktop app, by path (upstream clone untouched).
 deckcraft-engine = { path = "../deckcraft/crates/engine" }
 deckcraft-ui-egui = { path = "../deckcraft/crates/ui-egui" }
+craft = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", version = "0.1.0", default-features = false, features = ["ui", "platform", "settings", "window"] }
 # Pinned to the exact versions the upstream workspace uses (see deckcraft/Cargo.lock).
-eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "wgpu", "android-native-activity"] }
-egui = "=0.36.2"
-winit = "=0.30.13"
+eframe = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321", default-features = false, features = ["default_fonts", "wgpu", "android-native-activity"] }
+egui = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "0dfcec0eb62fda5904137a63a6dd0c3d83295f45" }
 serde_json = "1"
 log = "0.4"
 
@@ -36,12 +37,12 @@ strip = true
 
 [package.metadata.android]
 package = "net.craftsuite.deckcraft"
-build_targets = ["aarch64-linux-android"]
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
 java_sources = "android/java"
 resources = "android/res"
 
 [package.metadata.android.sdk]
-min_sdk_version = 29
+min_sdk_version = 24
 target_sdk_version = 35
 
 [package.metadata.android.application]
@@ -84,3 +85,12 @@ exported = false
 [package.metadata.android.signing.release]
 path = "../../release.keystore"
 keystore_password = "android"
+
+[patch.crates-io]
+egui = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "0dfcec0eb62fda5904137a63a6dd0c3d83295f45" }
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348" }

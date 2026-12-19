@@ -1,9 +1,11 @@
 //! Themes: colour scheme, font scheme and format scheme (the fill/line/effect "style matrix").
 
+use std::sync::LazyLock;
+
 use deckcraft_color::{ColorScheme, ColorTransform, Rgba, SchemeSlot};
 use serde::{Deserialize, Serialize};
 
-use crate::style::{ColorRef, Effects, Fill, Gradient, GradientShape, GradientStop, Line, Shadow};
+use crate::style::{ColorRef, Effects, Fill, Glow, Gradient, GradientShape, GradientStop, Line, Shadow};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -69,7 +71,7 @@ impl Default for Theme {
     fn default() -> Self {
         builtin_themes().into_iter().next().unwrap_or_else(|| Theme {
             name: "DeckCraft".into(),
-            colors: ColorScheme { name: "DeckCraft".into(), colors: [Rgba::BLACK; 12] },
+            colors: ColorScheme::new("DeckCraft", [Rgba::BLACK; 12]),
             fonts: FontScheme::default(),
             format: FormatScheme::default(),
             raw_extra: None,
@@ -97,7 +99,7 @@ fn hex(s: &str) -> Rgba {
 }
 
 fn scheme(name: &str, c: [&str; 12]) -> ColorScheme {
-    ColorScheme { name: name.into(), colors: c.map(hex) }
+    ColorScheme::new(name, c.map(hex))
 }
 
 fn ph() -> ColorRef {
@@ -115,6 +117,7 @@ pub fn default_format() -> FormatScheme {
             ],
             shape: GradientShape::Linear { angle: 90.0, scaled: false },
             rotate_with_shape: true,
+            flip: None,
         })
     };
     FormatScheme {
@@ -147,6 +150,31 @@ pub fn default_format() -> FormatScheme {
             grad(102000, 85000),
         ],
     }
+}
+
+/// Design ▸ Variants: four colour variations of `t`, built from its built-in colours when it is
+/// a built-in theme (so picking one variant after another doesn't drift), else from its own.
+/// 1: as designed; 2 and 3: the accents rotated; 4: dark (light and dark colours swapped).
+pub fn theme_variants(t: &Theme) -> Vec<ColorScheme> {
+    let base = builtin_themes().into_iter().find(|b| b.name == t.name).map_or_else(|| t.colors.clone(), |b| b.colors);
+    let rotate = |by: usize| {
+        let mut c = base.clone();
+        let accents: Vec<_> = base.colors.get(4..10).map(<[_]>::to_vec).unwrap_or_default();
+        for (i, slot) in c.colors.iter_mut().skip(4).take(6).enumerate() {
+            if let Some(a) = accents.get((i + by) % accents.len().max(1)) {
+                *slot = *a;
+            }
+        }
+        c
+    };
+    let mut dark = base.clone();
+    dark.colors.swap(0, 1);
+    dark.colors.swap(2, 3);
+    let mut out = vec![base.clone(), rotate(1), rotate(3), dark];
+    for (i, c) in out.iter_mut().enumerate().skip(1) {
+        c.name = format!("{} {}", base.name, i + 1);
+    }
+    out
 }
 
 /// Our original built-in themes (shown in Design ▸ Themes). Colours and names are our own.
@@ -226,70 +254,6 @@ pub fn builtin_themes() -> Vec<Theme> {
             "Roboto",
             "Roboto",
         ),
-        t(
-            "Sunbeam",
-            scheme("Sunbeam", ["3A2A1A", "FFFDF5", "6B4A2F", "FBF3E4", "C2571B", "D9A441", "7A8B3C", "B4552D", "2F6F8F", "8C5AA8", "C2571B", "8C5AA8"]),
-            "Montserrat",
-            "Open Sans",
-        ),
-        t(
-            "Sakura",
-            scheme("Sakura", ["333338", "FFF9FB", "6E6E78", "FBEFF3", "E85D75", "8A9BA8", "4FA3A3", "C9A227", "7C6AAE", "5BBF95", "E85D75", "7C6AAE"]),
-            "Poppins",
-            "Lato",
-        ),
-        t(
-            "Abyss",
-            scheme("Abyss", ["0A1628", "FFFFFF", "16283F", "E8F1F8", "38BDF8", "F472B6", "34D399", "FBBF24", "A78BFA", "64748B", "38BDF8", "A78BFA"]),
-            "Inter",
-            "Roboto",
-        ),
-        t(
-            "Royal",
-            scheme("Royal", ["171233", "F5F0E1", "2E2560", "EFE8D2", "C9A227", "7C3AED", "2F8F6E", "B4552D", "3F88C5", "8C5AA8", "C9A227", "7C3AED"]),
-            "Playfair Display",
-            "Open Sans",
-        ),
-        // The six below are drawn around the fonts Rustina Office ships on every platform (the
-        // metric-compatible Latin set and Vazirmatn, so Persian and Arabic decks set in them look
-        // the way the theme intends) and each one is a different kind of deck: bright corporate,
-        // dark studio, warm editorial, pastel, Swiss-minimal and Persian-modern.
-        t(
-            "Meridian",
-            scheme("Meridian", ["0F1720", "FFFFFF", "22303F", "F1F5F9", "1D4ED8", "0E7490", "B45309", "7C3AED", "047857", "BE123C", "1D4ED8", "7C3AED"]),
-            "Carlito",
-            "Carlito",
-        ),
-        t(
-            "Nightfall",
-            scheme("Nightfall", ["FFFFFF", "0B0F1A", "E8ECFF", "161C2E", "7C5CFF", "22D3EE", "F472B6", "FACC15", "4ADE80", "FB7185", "7C5CFF", "22D3EE"]),
-            "Vazirmatn",
-            "Arimo",
-        ),
-        t(
-            "Amber Court",
-            scheme("Amber Court", ["2A1B12", "FDF7EC", "4A3320", "F5E7D0", "B45309", "7F1D1D", "A16207", "1F6F5C", "44403C", "9A3412", "B45309", "7F1D1D"]),
-            "Caladea",
-            "Carlito",
-        ),
-        t(
-            "Bloom",
-            scheme("Bloom", ["3B2A38", "FFF6F9", "6B4A63", "FCE7F0", "E8557F", "9C6ADE", "F2A65A", "3AA6A6", "8C6BB1", "E76F9B", "E8557F", "9C6ADE"]),
-            "Carlito",
-            "Carlito",
-        ),
-        t(
-            "Granite",
-            scheme("Granite", ["111111", "FAFAFA", "3F3F46", "F4F4F5", "DC2626", "18181B", "52525B", "A1A1AA", "E4E4E7", "71717A", "DC2626", "52525B"]),
-            "Arimo",
-            "Arimo",
-        ),
-        t(
-            "Shab",
-            scheme("Shab", ["101B2B", "FFFFFF", "1E2F4A", "EEF3FA", "2563EB", "14B8A6", "F59E0B", "8B5CF6", "EF4444", "0EA5E9", "2563EB", "8B5CF6"]),
-            "Vazirmatn",
-            "Vazirmatn",
-        ),
     ]
 }
 
@@ -313,6 +277,15 @@ pub fn builtin_color_schemes() -> Vec<ColorScheme> {
     v
 }
 
+/// Whether `colors` has the six accents and the hyperlink colour of a built-in theme, one of its
+/// variants or a built-in colour scheme. Another deck's theme does not, whatever its name, and
+/// neither does a built-in scheme whose hyperlink colour was picked by someone else.
+pub(crate) fn has_builtin_accents(colors: &ColorScheme) -> bool {
+    static BUILT_IN: LazyLock<Vec<ColorScheme>> =
+        LazyLock::new(|| builtin_themes().iter().flat_map(theme_variants).chain(builtin_color_schemes()).collect());
+    BUILT_IN.iter().any(|b| b.colors.get(4..11) == colors.colors.get(4..11))
+}
+
 /// Named font pairs for Design ▸ Variants ▸ Fonts.
 pub fn builtin_font_schemes() -> Vec<FontScheme> {
     let f = |name: &str, major: &str, minor: &str| FontScheme {
@@ -331,4 +304,58 @@ pub fn builtin_font_schemes() -> Vec<FontScheme> {
         f("Office Compatible", "Carlito", "Carlito"),
         f("Times / Arial", "Liberation Serif", "Liberation Sans"),
     ]
+}
+
+fn shadow(blur: f64, dist: f64, alpha: i32) -> Effects {
+    Effects {
+        outer_shadow: Some(Shadow {
+            color: ColorRef::rgb(Rgba::BLACK).with(ColorTransform::Alpha(alpha)),
+            blur,
+            dist,
+            dir: 90.0,
+            inner: false,
+            sx: 1.0,
+            sy: 1.0,
+            kx: 0.0,
+            ky: 0.0,
+            align: "b".into(),
+            rotate_with_shape: false,
+        }),
+        ..Default::default()
+    }
+}
+
+fn glow(radius: f64) -> Effects {
+    Effects { glow: Some(Glow { color: ph().with(ColorTransform::Alpha(60_000)), radius }), ..Default::default() }
+}
+
+/// Named effect schemes for Design ▸ Effects. Each one replaces the theme's format scheme
+/// (subtle, moderate and intense fills, lines and effects) and leaves the colour and font schemes.
+pub fn builtin_format_schemes() -> Vec<FormatScheme> {
+    let mut soft = default_format();
+    soft.name = "Soft".into();
+    soft.lines = vec![Line::solid(ph(), 0.5), Line::solid(ph(), 0.75), Line::solid(ph(), 1.0)];
+    soft.effects = vec![shadow(16.0, 1.0, 18_000), shadow(12.0, 2.0, 22_000), shadow(10.0, 3.0, 28_000)];
+
+    let mut crisp = default_format();
+    crisp.name = "Crisp".into();
+    crisp.fills = vec![Fill::solid(ph()), Fill::solid(ph()), Fill::solid(ph())];
+    crisp.lines = vec![Line::solid(ph(), 1.0), Line::solid(ph(), 1.5), Line::solid(ph(), 2.25)];
+    crisp.effects = vec![Effects::default(), Effects::default(), shadow(0.0, 2.0, 55_000)];
+
+    let mut lift = default_format();
+    lift.name = "Lift".into();
+    lift.effects = vec![Effects::default(), shadow(8.0, 6.0, 28_000), shadow(12.0, 10.0, 35_000)];
+
+    let mut glow_scheme = default_format();
+    glow_scheme.name = "Glow".into();
+    glow_scheme.effects = vec![Effects::default(), glow(6.0), glow(12.0)];
+
+    let mut plain = default_format();
+    plain.name = "Plain".into();
+    plain.fills = vec![Fill::solid(ph()), Fill::solid(ph()), Fill::solid(ph())];
+    plain.lines = vec![Line::solid(ph(), 0.75), Line::solid(ph(), 0.75), Line::solid(ph(), 0.75)];
+    plain.effects = vec![Effects::default(), Effects::default(), Effects::default()];
+
+    vec![default_format(), soft, crisp, lift, glow_scheme, plain]
 }

@@ -22,7 +22,7 @@ jobs:
       - name: Setup Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -38,30 +38,33 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
           echo "NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
 
-      - name: Install cargo-apk
+      - name: Install cargo-apk2
         run: |
-          cargo install cargo-apk
+          cargo install cargo-apk2
 
       - name: Build Rustina Tables APK
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           cd Tables/grid-android
-          cargo apk build --release --lib
+          cargo apk2 build --release --lib
           mkdir -p ../../dist
-          cp $(find target -name "*.apk" -type f | head -n 1) ../../dist/RustinaTables-${{ github.ref_name }}.apk
+          cp target/release/apk/gridcraft_android.apk ../../dist/Rustina-Tables-${VERSION}.apk
 
       - name: Build Rustina Write APK
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           cd Write/word-android
-          cargo apk build --release --lib
+          cargo apk2 build --release --lib
           mkdir -p ../../dist
-          cp $(find target -name "*.apk" -type f | head -n 1) ../../dist/RustinaWrite-${{ github.ref_name }}.apk
+          cp target/release/apk/wordcraft_android.apk ../../dist/Rustina-Write-${VERSION}.apk
 
       - name: Build Rustina Slides APK
         run: |
+          VERSION="${GITHUB_REF_NAME#v}"
           cd Slides/deck-android
-          cargo apk build --release --lib
+          cargo apk2 build --release --lib
           mkdir -p ../../dist
-          cp $(find target -name "*.apk" -type f | head -n 1) ../../dist/RustinaSlides-${{ github.ref_name }}.apk
+          cp target/release/apk/deckcraft_android.apk ../../dist/Rustina-Slides-${VERSION}.apk
 
       - name: Verify Built APKs
         run: |
@@ -76,8 +79,8 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            dist/RustinaTables-*.apk
-            dist/RustinaWrite-*.apk
-            dist/RustinaSlides-*.apk
+            dist/Rustina-Tables-*.apk
+            dist/Rustina-Write-*.apk
+            dist/Rustina-Slides-*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

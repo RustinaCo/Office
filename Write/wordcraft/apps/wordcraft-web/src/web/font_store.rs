@@ -36,7 +36,7 @@ async fn open() -> Result<IdbDatabase, String> {
     let req = factory.open_with_u32(DB_NAME, 1).map_err(js)?;
     let upgrade_req = req.clone();
     let upgrade = Closure::<dyn FnMut()>::new(move || {
-        if let Ok(db) = upgrade_req.result().and_then(|r| r.dyn_into::<IdbDatabase>().map_err(JsValue::from))
+        if let Ok(db) = upgrade_req.result().and_then(|r| r.dyn_into::<IdbDatabase>())
             && !db.object_store_names().contains(STORE)
             && let Err(e) = db.create_object_store(STORE)
         {
@@ -96,7 +96,13 @@ pub fn load_all(ctx: egui::Context) {
             let (keys, values) = (js_sys::Array::from(&keys), js_sys::Array::from(&values));
             for i in 0..keys.length().min(values.length()) {
                 let Some(name) = keys.get(i).as_string() else { continue };
-                let Ok(bytes) = values.get(i).dyn_into::<js_sys::Uint8Array>() else { continue };
+                let bytes = match values.get(i).dyn_into::<js_sys::Uint8Array>() {
+                    Ok(b) => b,
+                    Err(_) => {
+                        log::warn!("stored font entry {i} is not a byte array");
+                        continue;
+                    }
+                };
                 if bytes.length() as usize > wordcraft_fonts::MAX_FONT_FILE_BYTES {
                     log::warn!("stored font {name} is too large; skipped");
                     continue;
