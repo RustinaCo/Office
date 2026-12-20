@@ -57,6 +57,8 @@ jobs:
           if [[ ! -d "$NDK_PATH" ]]; then
             NDK_PATH="$(ls -d "$SDK_ROOT/ndk/"* | sort -V | tail -n1)"
           fi
+          echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_PATH=$NDK_PATH" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
           echo "NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
           ls -la "$SDK_ROOT/ndk" "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools"
