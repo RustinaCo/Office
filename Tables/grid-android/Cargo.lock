@@ -2602,7 +2602,7 @@ dependencies = [
 
 [[package]]
 name = "gridcraft-android"
-version = "0.7.0"
+version = "1.3.0"
 dependencies = [
  "eframe",
  "egui",

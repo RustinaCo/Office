@@ -1,6 +1,6 @@
 [package]
 name = "gridcraft-android"
-version = "0.7.0"
+version = "1.3.0"
 edition = "2024"
 description = "GridCraft on Android (same engine + egui UI, Android backend)"
 license = "MIT OR Apache-2.0"
@@ -36,7 +36,7 @@ strip = true
 panic = "abort"
 
 [package.metadata.android]
-package = "net.craftsuite.gridcraft"
+package = "com.rustina.office.tables"
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
 java_sources = "android/java"
 resources = "android/res"
@@ -49,10 +49,12 @@ target_sdk_version = 35
 icon = "@mipmap/ic_launcher"
 label = "Rustina Tables"
 theme = "@android:style/Theme.DeviceDefault.NoActionBar"
+extract_native_libs = true
 
 [[package.metadata.android.application.activity]]
 name = "android.app.NativeActivity"
 exported = true
+resizeable_activity = true
 config_changes = "orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize|density|layoutDirection"
 window_soft_input_mode = "adjustResize"
 label = "Rustina Tables"
@@ -82,7 +84,7 @@ mime_type = "application/pdf"
 # Transparent helper that runs the system file picker (SAF) and stashes the
 # result for the Rust side to poll (a NativeActivity gets no activity result).
 [[package.metadata.android.application.activity]]
-name = ".FilePickerActivity"
+name = "net.craftsuite.gridcraft.FilePickerActivity"
 exported = false
 
 [package.metadata.android.signing.release]

@@ -172,8 +172,13 @@ impl GridAndroidApp {
             // it every frame), so driving the preference is the conflict-free
             // way to scale the whole UI up for touch.
             if !load_prefs(&mut app) {
-                app.ui.interface_scale = TOUCH_INTERFACE_SCALE;
-                app.ui.ribbon_collapsed = true;
+                if insets::is_tablet() {
+                    app.ui.interface_scale = 105;
+                    app.ui.ribbon_collapsed = false;
+                } else {
+                    app.ui.interface_scale = TOUCH_INTERFACE_SCALE;
+                    app.ui.ribbon_collapsed = true;
+                }
             }
         }
         GridAndroidApp(app)
@@ -580,15 +585,16 @@ impl GridAndroidApp {
         // Spacer heights are points; the interface-scale zoom shrinks points,
         // so divide the dp insets back down to keep their physical size exact.
         let (top_dp, bottom_dp) = insets::current();
+        let zoom = if insets::is_tablet() { 1.05 } else { TOUCH_ZOOM };
         let frame = egui::Frame::NONE.fill(bar);
         egui::Panel::top("grid_android_safe_top")
-            .exact_size(top_dp / TOUCH_ZOOM)
+            .exact_size(top_dp / zoom)
             .frame(frame)
             .show_separator_line(false)
             .resizable(false)
             .show(ui, |_ui| {});
         egui::Panel::bottom("grid_android_safe_bottom")
-            .exact_size(bottom_dp / TOUCH_ZOOM)
+            .exact_size(bottom_dp / zoom)
             .frame(frame)
             .show_separator_line(false)
             .resizable(false)
@@ -620,6 +626,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::process::exit(0);
     }
     insets::init(&app);
+    gridcraft_ui_egui::set_tablet_ui(insets::is_tablet());
     bridge::init(&app);
     // Home for the font scanner: the app has no system fonts, so bundled
     // fonts are seeded into `$HOME/.fonts` (see `fonts::install`). Internal

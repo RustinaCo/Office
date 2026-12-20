@@ -6,7 +6,7 @@
 //! conservative dp constants — a slightly tall spacer beats content under the
 //! status bar.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use jni::objects::{JObject, JValue};
 use jni::sys::jint;
@@ -18,6 +18,11 @@ const FALLBACK_BOTTOM_DP: f32 = 48.0;
 
 static TOP_BITS: AtomicU32 = AtomicU32::new(FALLBACK_TOP_DP.to_bits());
 static BOTTOM_BITS: AtomicU32 = AtomicU32::new(FALLBACK_BOTTOM_DP.to_bits());
+static TABLET_8_INCH: AtomicBool = AtomicBool::new(false);
+
+pub fn is_tablet() -> bool {
+    TABLET_8_INCH.load(Ordering::Relaxed)
+}
 
 fn store(top_dp: f32, bottom_dp: f32) {
     TOP_BITS.store(top_dp.to_bits(), Ordering::Relaxed);
@@ -202,8 +207,30 @@ fn display_density(env: &mut Env, activity: &JObject) -> Option<f32> {
         .ok()?
         .l()
         .ok()?;
-    env.get_field(&metrics, jni_str!("density"), jni_sig!("F"))
+    let density = env
+        .get_field(&metrics, jni_str!("density"), jni_sig!("F"))
         .ok()?
         .f()
-        .ok()
+        .ok()?;
+    if let (Ok(w), Ok(h), Ok(xdpi), Ok(ydpi)) = (
+        env.get_field(&metrics, jni_str!("widthPixels"), jni_sig!("I"))
+            .and_then(|v| v.i()),
+        env.get_field(&metrics, jni_str!("heightPixels"), jni_sig!("I"))
+            .and_then(|v| v.i()),
+        env.get_field(&metrics, jni_str!("xdpi"), jni_sig!("F"))
+            .and_then(|v| v.f()),
+        env.get_field(&metrics, jni_str!("ydpi"), jni_sig!("F"))
+            .and_then(|v| v.f()),
+    ) && xdpi > 50.0
+        && ydpi > 50.0
+        && density > 0.1
+    {
+        let diag_in = ((w as f32 / xdpi).powi(2) + (h as f32 / ydpi).powi(2)).sqrt();
+        let sw_dp = (w.min(h) as f32) / density;
+        TABLET_8_INCH.store(
+            (diag_in >= 7.8 && sw_dp >= 540.0) || sw_dp >= 600.0,
+            Ordering::Relaxed,
+        );
+    }
+    Some(density)
 }

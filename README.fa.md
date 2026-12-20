@@ -1,129 +1,131 @@
-<div dir="rtl" align="center">
+<div dir="rtl">
 
-# رستینا آفیس (Rustina Office)
+<div align="center">
 
-**مجموعه آفیس قدرتمند دسکتاپ، بازنویسی‌شده با زبان راست (Rust) و بهینه‌سازی‌شده برای اندروید.**
+<img src="Write/word-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Write">&nbsp;&nbsp;
+<img src="Tables/grid-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Tables">&nbsp;&nbsp;
+<img src="Slides/deck-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Slides">
 
-واژه‌پرداز (Write) · صفحه‌گسترده (Tables) · اسلاید و ارائه (Slides)
+# رستینا آفیس (Rustina Office) — نسخه `v1.3.0`
 
-[English](README.md) · [فارسی](README.fa.md) · [Write](Write/README.md) · [Tables](Tables/README.md) · [Slides](Slides/README.md)
+### **تجربه کامل مایکروسافت آفیس دسکتاپ در موبایل و تبلت — روان، کم‌حجم، ۱۰۰٪ آفلاین و بدون تبلیغات**
 
-[![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%2B%20armv7)-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/RustinaCo/Office/releases)
-[![Written in Rust](https://img.shields.io/badge/written%20in-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
-[![Latest Release](https://img.shields.io/badge/release-v1.2.0-2b47b5?style=for-the-badge&logo=github)](https://github.com/RustinaCo/Office/releases/tag/v1.2.0)
-[![No account](https://img.shields.io/badge/account-none-2ea44f?style=for-the-badge)](#چرا-رستینا-آفیس)
-[![No network permission](https://img.shields.io/badge/network%20permission-none-2ea44f?style=for-the-badge)](#چرا-رستینا-آفیس)
+[**English README**](README.md) · [**لینک‌های دانلود مستقیم (`v1.3.0`)**](#دانلود-مستقیم-نسخه-v130) · [**جدول مقایسه**](#چرا-رستینا-آفیس) · [**حالت دسکتاپ تبلت (+۸ اینچ)**](#حالت-دسکتاپ-خودکار-در-تبلتهای-۸-اینچ-به-بالا)
 
-### 📲 [دانلود مستقیم برنامه‌ها (نسخه رسمی v1.2.0)](https://github.com/RustinaCo/Office/releases/tag/v1.2.0)
-
-| برنامه | کاربرد و پسوندها | معماری و پشتیبانی | لینک دانلود مستقیم |
-| :--- | :--- | :--- | :--- |
-| **Rustina Write** | واژه‌پرداز اسناد (`.docx`, `.odt`, `.txt`, `.pdf`) | `arm64-v8a` + `armeabi-v7a` (اندروید ۷+) | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Write-1.2.0.apk) |
-| **Rustina Tables** | اکسل و جداول محاسباتی (`.xlsx`, `.csv`, `.tsv`, `.pdf`) | `arm64-v8a` + `armeabi-v7a` (اندروید ۷+) | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Tables-1.2.0.apk) |
-| **Rustina Slides** | پاورپوینت و ارائه‌ها (`.pptx`, `.pdf`, `.png`) | `arm64-v8a` + `armeabi-v7a` (اندروید ۷+) | [⬇️ دانلود مستقیم APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Slides-1.2.0.apk) |
+![Version](https://img.shields.io/badge/Release-v1.3.0-2563eb?style=for-the-badge)
+![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3ddc84?style=for-the-badge&logo=android&logoColor=white)
+![Offline](https://img.shields.io/badge/100%25%20Offline-بدون%20دسترسی%20اینترنت-0f766e?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 
 </div>
 
 ---
 
-<div dir="rtl">
+> **بدون نیاز به اینترنت. بدون ساخت اکانت. بدون اشتراک پولی. بدون یک بایت تبلیغات.**
+> مجموعه **رستینا آفیس** موتورهای دسکتاپی ورد، اکسل و پاورپوینت (نوشته‌شده با زبان فوق‌سریع **Rust**) را به‌صورت بومی برای اندروید کامپایل می‌کند تا دقیقاً کیفیت و دقت مایکروسافت آفیس ویندوز را در فایل‌هایی با حجم **۱۵ تا ۳۷ مگابایت** در اختیار داشته باشید.
 
-## 🚀 تغییرات نسخه جدید (v1.2.0 — همگام‌سازی هسته، پشتیبانی اندروید ۷+ و رفع کامل مشکلات عمودی/افقی)
+---
 
-- **همگام‌سازی با آخرین تغییرات هسته (دسامبر ۲۰۲۶)**:
-  - به‌روزرسانی کامل هر سه برنامه (**Write**، **Tables** و **Slides**) با آخرین بهبودهای موتور رندر، پوسته `craft-libs` و پشتیبانی بومی جهت‌دهی متن فارسی/عربی (`egui` BiDi).
-- **نسخه یونیورسال برای تمام گوشی‌های اندروید ۷ به بالا (`arm64-v8a` + `armeabi-v7a`)**:
-  - کاهش `min_sdk_version` به ۲۴ (اندروید ۷.۰) و قرار دادن هر دو معماری ۶۴ بیتی و ۳۲ بیتی در یک فایل APK برای نصب بی‌دردسر روی تمام دستگاه‌ها.
-- **بهینه‌سازی کامل حالت افقی (Landscape) و عمودی (Portrait)**:
-  - **Tables**: افزودن نوارهای عمودی اسکرول‌پذیر در حالت افقی برای دسترسی کامل به تغییر تم (Dark Mode)، اشتراک‌گذاری، کامنت و جستجو بدون بیرون‌زدگی از صفحه؛ اسکرول افقی تب‌های ریبون در حالت عمودی به همراه دکمه باز/بسته کردن ریبون و بزرگ‌تر شدن دستگیره انتخاب سلول (۳۲ پیکسل).
-  - **Slides**: افزودن نوارهای اسکرول‌پذیر در حالت افقی، فعال‌سازی منوی `...` برای دسترسی به تب‌های مخفی ریبون در حالت عمودی (`Slide Show`، `Record`، `Review`، `View`) و جمع‌وجور شدن دکمه `Present`.
-  - **Write**: افزودن دکمه سریع تغییر تم روشن/تاریک در نوار بالا و نوار عمودی حالت افقی، بهینه‌سازی نوار وضعیت در صفحه کوچک و بسته بودن پیش‌فرض ریبون در اولین اجرا.
+## شعارها و مزیت‌های کلیدی ما
 
-## 🚀 تغییرات نسخه جدید (v1.1.0 — ارگونومی لمسی و پشتیبانی فارسی)
+- **امنیت مطلق و ۱۰۰٪ آفلاین**: در مانیفست هیچ‌کدام از ۳ برنامه، مجوز دسترسی به اینترنت (`INTERNET`) وجود ندارد؛ فایل‌های شما هرگز از گوشی خارج نمی‌شوند.
+- **کم‌حجم اما همه‌فن‌حریف**: به لطف تفکیک معماری پردازنده و بهینه‌سازی سطح کد، حجم نسخه پیشنهادی هر برنامه به **۱۷ مگابایت (Tables)**، **۲۶ مگابایت (Slides)** و **۳۷ مگابایت (Write)** کاهش یافته است.
+- **هوش دسکتاپ، لمس اندرویدی**: حفظ دقیق فرمت‌های `.docx`، `.xlsx` و `.pptx` دسکتاپ در کنار ژست‌های لمسی استاندارد اندروید (اسکرول و زوم دو انگشتی، دسته پرکردن سلول Fill Handle با ابعاد لمسی، صفحه‌کلید بومی اندروید و اصلاح کامل جهت‌دهی فارسی/RTL).
+- **نصب بی‌دردسر روی تمام گوشی‌ها و تبلت‌ها**: پشتیبانی کامل از **اندروید ۷.۰ تا ۱۵+** روی **شیائومی (HyperOS/MIUI)**، **سامسونگ (One UI)**، **اندروید خام (AOSP)**، تبلت‌ها، کروم‌بوک‌ها و شبیه‌سازها (`arm64-v8a`، `armeabi-v7a`، `x86_64`، `x86` و `Universal`).
 
-- **موتور بازآرایی و چیدمان متن فارسی و عربی (BiDi Engine)**:
-  - رفع کامل مشکل معکوس شدن ترتیب کلمات در اکسل (Tables) هنگام تایپ فارسی و عربی.
-  - پیاده‌سازی ماژول دوجهته پیشرفته با `unicode-bidi` و اتصال حروفِ HarfBuzz در سلول‌ها، ویرایشگر درون‌سلولی و فرمول‌بار.
-- **اسکرول دو انگشتی طبیعی (Two-Finger Pan)**:
-  - اتصال ورودی چندلمسی به سیستم اسکرول در تمام برنامه‌ها جهت جابجایی آزاد در هر دو جهت افقی و عمودی بدون نیاز به لمس اسکرول‌بار باریک.
-- **تفکیک لمسِ اسکرول از سلکت در جداول (Tables)**:
-  - کشیدن تک‌انگشت به جابجایی نرم صفحه اختصاص یافت و انتخاب ناخواسته سلول‌ها حذف شد.
-  - هندل گوشه سلول (Fill Handle) به ابعاد بزرگ ۳۲ پیکسلی ارتقا یافت تا انتخاب بازه‌ای به آسانی با لمس انگشت انجام گیرد.
-- **ریبون پیش‌فرض بسته در موبایل**:
-  - در حالت عمودی گوشی، نوار ریبون بالای صفحه به طور پیش‌فرض جمع شده تا حداکثر فضای صفحه به محتوای سند یا جدول اختصاص یابد و با یک لمس باز شود.
-- **ژست‌های ورقی اسلاید (Slides)**:
-  - تعویض و ورق زدن اسلایدها با سوایپ دو انگشت در حالت اندازه واقعی، و حرکت نرم روی اسلاید در حالت زوم.
-- **مدیریت مصرف باتری و فریم‌ریت**:
-  - رندر واکنشی و بهینه‌سازی حلقه رویداد اندروید (`ControlFlow::Wait`) تا پردازنده و GPU در زمان عدم لمس به حالت خواب رفته و از داغ شدن دستگاه و افت باتری جلوگیری شود.
-- **توزیع استاندارد و سبک مخزن**:
-  - حذف بسته‌های حجیم نصبی از تاریخچه گیت و انتقال فایل‌های نصبی (APK) به بخش اختصاصی GitHub Releases جهت کاهش ۹۰ درصدی حجم کلون مخزن.
+---
+
+## دانلود مستقیم نسخه `v1.3.0`
+
+### کدام فایل را دانلود کنم؟
+
+| معماری | مناسب چه دستگاه‌هایی است؟ | توضیح |
+| :--- | :--- | :--- |
+| **`arm64-v8a`** *(پیشنهادی)* | **تقریباً تمام گوشی‌ها و تبلت‌های جدید** (شیائومی ردمی نوت، پوکو، سامسونگ گلکسی، پیکسل و...) | **کم‌حجم‌ترین، سریع‌ترین و بهترین** انتخاب برای اکثر کاربران |
+| **`armeabi-v7a`** | گوشی‌ها و تبلت‌های قدیمی‌تر ۳۲ بیتی (اندروید ۷ به بالا) | کم‌حجم‌ترین نسخه برای سخت‌افزار ۳۲ بیتی |
+| **`Universal`** | زمانی که مطمئن نیستید گوشی شما ۳۲ یا ۶۴ بیتی است (یا فایل نصبی مشترک می‌خواهید) | شامل هر دو معماری `arm64-v8a` و `armeabi-v7a` |
+| **`x86_64`** | تبلت‌های اینتل/AMD، کروم‌بوک‌ها، ویندوز (WSA) و شبیه‌سازهای ۶۴ بیتی | اجرای بومی روی پردازنده‌های x64 |
+| **`x86`** | تبلت‌ها و شبیه‌سازهای قدیمی ۳۲ بیتی اینتل | مخصوص دستگاه‌های x86 قدیمی |
+
+### لینک دانلود مستقیم تمامی برنامه‌ها و معماری‌ها
+
+| برنامه | معادل دسکتاپ | فرمت‌های پشتیبانی‌شده | `arm64-v8a` *(پیشنهادی)* | `armeabi-v7a` | `Universal` | `x86_64` | `x86` |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Rustina Write** | Microsoft Word | `.docx`, `.doc`, `.rtf`, `.md`, `.pdf` | [**۳۷ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-arm64-v8a.apk) | [**۳۰ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-armeabi-v7a.apk) | [**۶۶ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-universal.apk) | [**۳۷ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-x86_64.apk) | [**۳۹ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-x86.apk) |
+| **Rustina Tables** | Microsoft Excel | `.xlsx`, `.xls`, `.ods`, `.csv`, `.pdf` | [**۱۷ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-arm64-v8a.apk) | [**۱۵ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-armeabi-v7a.apk) | [**۳۱ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-universal.apk) | [**۱۸ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-x86_64.apk) | [**۱۹ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-x86.apk) |
+| **Rustina Slides** | Microsoft PowerPoint | `.pptx`, `.ppt`, `.pdf` | [**۲۶ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-arm64-v8a.apk) | [**۲۱ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-armeabi-v7a.apk) | [**۴۶ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-universal.apk) | [**۲۶ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-x86_64.apk) | [**۲۸ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-x86.apk) |
+
+> تمام فایل‌های نسخه جدید در صفحه [**GitHub Releases (`v1.3.0`)**](https://github.com/RustinaCo/Office/releases/tag/v1.3.0) نیز در دسترس هستند.
+
+---
+
+## پیش‌نمایش محیط برنامه‌ها
+
+| **Rustina Write** (اسناد متنی) | **Rustina Tables** (صفحات گسترده) | **Rustina Slides** (ارائه‌ها) |
+| :---: | :---: | :---: |
+| ![Rustina Write](Write/screenshots/document.png) | ![Rustina Tables](Tables/screenshots/grid.png) | ![Rustina Slides](Slides/screenshots/new-deck.png) |
+| ویرایش دقیق فایل‌های `.docx` با حفظ صفحه‌آرایی دسکتاپ، حالت تاریک و خروجی PDF | فرمول‌نویسی کامل، نمودارها، بزرگنمایی دو انگشتی و انتخاب سلول لمسی | طراحی اسلایدها، اشکال، انیمیشن و نمایش تمام‌صفحه |
 
 ---
 
 ## چرا رستینا آفیس؟
 
-- **هیچ حساب کاربری‌ای لازم نیست.** نه ثبت‌نام، نه ورود — بین شما و فایلتان هیچ صفحه ورود یا وابستگی به اینترنت وجود ندارد.
-- **بدون تبلیغات، بدون تله‌متری و بدون دسترسی به اینترنت.** برنامه‌ها هیچ درخواستی برای اتصال به اینترنت در اندروید ندارند و کاملاً امن هستند.
-- **فوق‌العاده کم‌حجم.** حجم ۹.۴ تا ۱۹ مگابایت به همراه تمام فونت‌ها، کسری از حجم برنامه‌های مایکروسافت ۳۶۵ یا گوگل درایو است.
-- **قالب‌های استاندارد.** فایل‌های `.docx`، `.xlsx` و `.pptx` بدون تغییر به فرمت‌های واسطه، مستقیماً باز، ویرایش و ذخیره می‌شوند.
-- **۱۰۰٪ آفلاین.** ویرایش، ذخیره‌سازی، گرفتن خروجی PDF و اجرای اسلایدشو حتی در حالت پرواز کار می‌کند.
-- **فایل‌های شما در کنترل شماست.** پشتیبانی مستقیم از حافظه داخلی، کارت حافظه و فضاهای ابری از طریق انتخاب‌گر استاندارد فایل اندروید.
-- **قدرت کامل نسخه دسکتاپ روی موبایل.** همان تب‌ها، فرمول‌ها و تنظیمات نسخه دسکتاپ به شکل اختصاصی برای تعامل لمسی بازطراحی شده‌اند.
-- **پشتیبانی کامل از متن فارسی.** چینش راست‌به‌چپ (RTL)، اتصال درست حروف، و همراه داشتن ۲۲ فونت استاندارد فارسی با مجوز آزاد.
+| ویژگی | **رستینا آفیس `v1.3.0`** | Microsoft 365 موبایل | Google Docs / Sheets | WPS Office |
+| :--- | :--- | :--- | :--- | :--- |
+| **حجم فایل نصبی** | **۱۵ تا ۳۷ مگابایت** *(نسخه تک‌معماری)* | بیش از ۲۵۰ مگابایت | بیش از ۲۰۰ مگابایت | بیش از ۲۰۰ مگابایت + کش سنگین |
+| **نیاز به اکانت** | **اصلاً ندارد** | اجباری (اکانت مایکروسافت) | اجباری (اکانت گوگل) | تشویق مداوم به ورود و کلود |
+| **کارکرد ۱۰۰٪ آفلاین** | **همیشگی (بدون مجوز اینترنت)** | نیاز به لاگین و اتصال دوره‌ای | نیازمند همگام‌سازی قبلی | سرویس‌های پس‌زمینه آنلاین |
+| **تبلیغات و ردیابی** | **صفر مطلق** | جمع‌آوری داده تشخیصی | ردیابی رفتار کاربر | تبلیغات متعدد و بخش‌های پولی |
+| **حفظ ساختار فایل آفیس** | **بومی (`.docx` / `.xlsx` / `.pptx`)** | بومی | تبدیل به فرمت گوگل | بومی (با محدودیت ابزارهای رایگان) |
+| **ظاهر دسکتاپی روی تبلت (+۸ اینچ)** | **خودکار با نوار ریبون کامل دسکتاپ** | رابط کاربری محدود موبایلی | رابط کاربری ساده تحت وب | شلوغ و پر از بنر تبلیغاتی |
+| **تایپ فارسی و راست‌به‌چپ** | **اصلاح‌شده با ترتیب درست کلمات (BiDi)** | پایه | پایه | گاهی به‌هم‌ریخته |
+| **متن‌باز و رایگان** | **بله (مجوز MIT)** | اختصاصی | اختصاصی | اختصاصی |
 
 ---
 
-## معرفی برنامه‌ها
+## تغییرات مهم در نسخه `v1.3.0`
 
-<div align="center">
+### ۱. کاهش چشمگیر حجم + انتشار نسخه مجزا برای تمام پردازنده‌ها
+- فعال‌سازی بهینه‌سازی حداکثری حجم با کامپایلر راست (`opt-level = "z"`, `panic = "abort"`) و ارائه بسته‌های مجزا برای `arm64-v8a`، `armeabi-v7a`، `x86_64`، `x86` و نسخه ترکیبی `Universal`.
+- کاهش بیش از **۵۰ درصدی** حجم دانلود برای گوشی‌های امروزی (`Write`: ۸۵ ← **۳۷ مگابایت**، `Slides`: ۵۸ ← **۲۶ مگابایت**، `Tables`: ۳۱ ← **۱۷ مگابایت**).
 
-| **[Rustina Write](Write/README.md)** | **[Rustina Tables](Tables/README.md)** | **[Rustina Slides](Slides/README.md)** |
-|:---:|:---:|:---:|
-| <a href="Write/README.md"><img src="Write/screenshots/file-page.png" width="220"></a> | <a href="Tables/README.md"><img src="Tables/screenshots/file-page.png" width="220"></a> | <a href="Slides/README.md"><img src="Slides/screenshots/new-deck.png" width="220"></a> |
-| **واژه‌پرداز حرفه‌ای** | **صفحه‌گسترده و محاسبات** | **طراحی و نمایش اسلاید** |
+### ۲. رفع مشکل نصب روی گوشی‌های شیائومی، سامسونگ و انواع اندروید
+- اختصاص شناسه بسته استاندارد و یکتا برای هر برنامه:
+  - `com.rustina.office.write`
+  - `com.rustina.office.tables`
+  - `com.rustina.office.slides`
+- افزودن تنظیمات `android:extractNativeLibs="true"` و `android:resizeableActivity="true"` با پشتیبانی از **Android 7.0 (API 24)** تا **Android 15 (API 35)** برای نصب روان و بدون خطا روی HyperOS/MIUI شیائومی، One UI سامسونگ و اندروید خام.
 
-</div>
-
-- **[Rustina Write](Write/README.md) — اسناد:** استایل‌ها، قالب‌بندی پاراگراف، جداول، سرصفحه و پاصفحه، رد تغییرات (Track Changes)، فرمول‌ها، تصاویر و اشکال، و خروجی مستقیم PDF.
-- **[Rustina Tables](Tables/README.md) — اکسل و جداول:** استایل سلول‌ها، قالب عددی، فرمت‌های شرطی، فیلترها، گراف محاسباتی با **بیش از ۵۰۰ تابع**، آرایه‌های پویا، جدول محوری (PivotTable) و ۱۷ نوع نمودار.
-- **[Rustina Slides](Slides/README.md) — ارائه:** اسلایدهای مادر، تم‌های متنوع، اشکال هندسی، گرادیان، انیمیشن‌ها و ترنزیشن‌ها (شامل Morph)، و حالت نمایش مجری.
-
----
-
-## جدول مقایسه
-
-| ویژگی | **رستینا آفیس** | Microsoft 365 موبایل | Google Docs / Sheets |
-| :--- | :--- | :--- | :--- |
-| **نیاز به حساب** | **ندارد** | نیاز به حساب مایکروسافت | نیاز به حساب گوگل |
-| **هزینه** | **رایگان و متن‌باز (MIT)** | رایگان محدود با اشتراک پریمیوم | رایگان پایه با اشتراک فضای ابری |
-| **کارکرد آفلاین** | **همیشگی (بدون دسترسی شبکه)** | نیاز به ورود و اتصال گاه‌به‌گاه | نیاز به فعال‌سازی حالت آفلاین |
-| **تبلیغات / رهگیری** | **صفر** | جمع‌آوری عیب‌یابی | تحلیل رفتار کاربری گوگل |
-| **حجم برنامه** | **۹.۴ تا ۱۹ مگابایت** | بیش از ۲۰۰ مگابایت | همراه با اپ سنگین درایو |
-| **فرمت بومی** | **`.docx`, `.xlsx`, `.pptx`** | بومی | تبدیل به فرمت داخلی گوگل |
+### ۳. حالت دسکتاپ خودکار در تبلت‌های ۸ اینچ به بالا
+- اگر برنامه روی تبلت‌های **۸ اینچ و بزرگ‌تر** (`diag >= 7.8"` و `sw >= 540dp` یا `sw >= 600dp`) نصب شود، رابط کاربری به‌طور خودکار به **ظاهر کامل و افقی آفیس دسکتاپ** (نوار ریبون باز در بالا، نوار عنوان و نوار وضعیت پایین با مقیاس دقیق ۱۰۵٪) برمی‌گردد؛
+- اما در همین حالت هم **تمام قوانین لمسی و موبایلی اندروید پابرجا می‌مانند**:
+  - اسکرول دو انگشتی و زوم دو انگشتی (Pinch-to-Zoom)
+  - دسته لمسی ۳۲ پیکسلی برای کشیدن و پر کردن سلول‌ها در Tables و انتخاب متنی با نگه‌داشتن انگشت
+  - باز شدن صفحه‌کلید اندروید و تایپ روان فارسی/عربی (بدون برعکس شدن ترتیب کلمات)
+  - باز و ذخیره کردن فایل‌ها با انتخابگر امن سیستم‌عامل (SAF)
 
 ---
 
 ## کامپایل از سورس‌کد
 
 ```bash
-# ۱. نصب تارگت اندروید در راست
-rustup target add aarch64-linux-android
-cargo install cargo-apk2
+# ۱. نصب تارگت‌های اندروید در Rust و ابزار cargo-apk2
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+cargo install cargo-apk2 --locked
 
-# ۲. معرفی مسیر Android SDK و NDK
-export ANDROID_HOME=$HOME/Android/Sdk
-export ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/<version>
+# ۲. معرفی مسیر Android SDK و NDK (پیشنهادی: NDK 27)
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
 
-# ۳. کامپایل APK برای هر یک از برنامه‌ها (مثلاً Tables):
-cd Tables/grid-android
-cargo apk2 build --lib --release
+# ۳. کامپایل APK برای یک معماری مشخص (مثلاً Write arm64-v8a):
+cd Write/word-android
+cargo apk2 build --release --lib --target aarch64-linux-android
 ```
 
 ---
 
-## مجوز و کپی‌رایت
+## مجوز و قدردانی
 
-این پروژه تحت مجوز **MIT** منتشر شده است. جزییات در فایل [`LICENSE`](LICENSE) و قدردانی از توسعه‌دهندگان اولیه در [`CREDITS.md`](CREDITS.md) مستند شده است.
+این پروژه تحت مجوز **MIT** منتشر شده است. جزییات کامل در فایل [`LICENSE`](LICENSE) و قدردانی از توسعه‌دهندگان هسته اولیه در [`CREDITS.md`](CREDITS.md) موجود است.
 
 </div>

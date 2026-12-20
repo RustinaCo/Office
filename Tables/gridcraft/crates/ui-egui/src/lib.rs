@@ -425,12 +425,31 @@ pub fn clean_error(e: &str) -> String {
     e.to_string()
 }
 
+static TABLET_UI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_tablet_ui(on: bool) {
+    TABLET_UI.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_tablet_ui() -> bool {
+    TABLET_UI.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn is_landscape(ui: &egui::Ui) -> bool {
+    if is_tablet_ui() {
+        return false;
+    }
     let s = ui.ctx().content_rect();
+    if s.width().min(s.height()) >= 580.0 {
+        return false;
+    }
     s.width() > s.height() && s.height() < 520.0
 }
 
 pub fn is_mobile_narrow(ui: &egui::Ui) -> bool {
+    if is_tablet_ui() {
+        return false;
+    }
     ui.ctx().content_rect().width() < 560.0
 }
 

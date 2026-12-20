@@ -3,84 +3,168 @@ name: Release Android APKs
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build-and-release:
-    name: Build & Release ARM64 APKs
+  build:
+    name: Build ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Tables
+            dir: Tables/grid-android
+            apk: gridcraft_android.apk
+            out: Rustina-Tables
+          - name: Write
+            dir: Write/word-android
+            apk: wordcraft_android.apk
+            out: Rustina-Write
+          - name: Slides
+            dir: Slides/deck-android
+            apk: deckcraft_android.apk
+            out: Rustina-Slides
+
     steps:
-      - name: Checkout Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Setup Rust Toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android, armv7-linux-androideabi
+      - name: Free unnecessary runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
 
-      - name: Setup Java 17
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: "17"
 
-      - name: Configure Android SDK & Install NDK
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build-tools, platform & NDK 27
         run: |
-          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.0.12077973" || true
-          NDK_PATH=$(find $ANDROID_SDK_ROOT/ndk -maxdepth 1 -type d | tail -n 1)
-          echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
-          echo "NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+          echo "ANDROID_HOME=${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/ndk/27.0.12077973" >> "$GITHUB_ENV"
+
+      - name: Install Rust toolchain & Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Cache Cargo registry and cargo-apk2
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-apk2
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-apk2-v1.3-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-apk2-v1.3-
 
       - name: Install cargo-apk2
         run: |
-          cargo install cargo-apk2
+          if ! command -v cargo-apk2 >/dev/null 2>&1; then
+            cargo install cargo-apk2 --locked
+          fi
 
-      - name: Build Rustina Tables APK
+      - name: Build all architecture APKs for ${{ matrix.name }}
+        shell: bash
         run: |
+          set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
-          cd Tables/grid-android
-          cargo apk2 build --release --lib
-          mkdir -p ../../dist
-          cp target/release/apk/gridcraft_android.apk ../../dist/Rustina-Tables-${VERSION}.apk
+          if [[ "${GITHUB_REF_TYPE:-}" != "tag" || -z "$VERSION" ]]; then
+            VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "${{ matrix.dir }}/Cargo.toml" | head -n1)"
+          fi
+          mkdir -p dist
+          BT="$ANDROID_HOME/build-tools/35.0.0"
 
-      - name: Build Rustina Write APK
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          cd Write/word-android
-          cargo apk2 build --release --lib
-          mkdir -p ../../dist
-          cp target/release/apk/wordcraft_android.apk ../../dist/Rustina-Write-${VERSION}.apk
+          pushd "${{ matrix.dir }}" >/dev/null
 
-      - name: Build Rustina Slides APK
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          cd Slides/deck-android
-          cargo apk2 build --release --lib
-          mkdir -p ../../dist
-          cp target/release/apk/deckcraft_android.apk ../../dist/Rustina-Slides-${VERSION}.apk
+          # 1. arm64-v8a (64-bit ARM - modern phones & tablets)
+          cargo apk2 build --release --lib --target aarch64-linux-android
+          "$BT/apksigner" verify "target/release/apk/${{ matrix.apk }}"
+          cp "target/release/apk/${{ matrix.apk }}" "../../dist/${{ matrix.out }}-${VERSION}-arm64-v8a.apk"
 
-      - name: Verify Built APKs
-        run: |
+          # 2. armeabi-v7a (32-bit ARM - older Android devices)
+          cargo apk2 build --release --lib --target armv7-linux-androideabi
+          "$BT/apksigner" verify "target/release/apk/${{ matrix.apk }}"
+          cp "target/release/apk/${{ matrix.apk }}" "../../dist/${{ matrix.out }}-${VERSION}-armeabi-v7a.apk"
+
+          # 3. Universal (arm64-v8a + armeabi-v7a combined)
+          cargo apk2 build --release --lib
+          "$BT/apksigner" verify "target/release/apk/${{ matrix.apk }}"
+          cp "target/release/apk/${{ matrix.apk }}" "../../dist/${{ matrix.out }}-${VERSION}-universal.apk"
+          rm -rf target/aarch64-linux-android target/armv7-linux-androideabi
+
+          # 4. x86_64 (Chromebooks, x64 tablets & emulators)
+          cargo apk2 build --release --lib --target x86_64-linux-android
+          "$BT/apksigner" verify "target/release/apk/${{ matrix.apk }}"
+          cp "target/release/apk/${{ matrix.apk }}" "../../dist/${{ matrix.out }}-${VERSION}-x86_64.apk"
+          rm -rf target/x86_64-linux-android
+
+          # 5. x86 (Legacy x86 tablets & 32-bit emulators)
+          cargo apk2 build --release --lib --target i686-linux-android
+          "$BT/apksigner" verify "target/release/apk/${{ matrix.apk }}"
+          cp "target/release/apk/${{ matrix.apk }}" "../../dist/${{ matrix.out }}-${VERSION}-x86.apk"
+          cargo clean
+
+          popd >/dev/null
           ls -lh dist/
 
-      - name: Publish GitHub Release
+      - name: Upload ${{ matrix.name }} APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks-${{ matrix.name }}
+          path: dist/*.apk
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built APKs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: apks-*
+          merge-multiple: true
+          path: dist
+
+      - name: Verify APK bundle
+        run: ls -lh dist/
+
+      - name: Create / Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: Rustina Office ${{ github.ref_name }}
-          body_path: README.md
-          draft: false
           prerelease: false
-          files: |
-            dist/Rustina-Tables-*.apk
-            dist/Rustina-Write-*.apk
-            dist/Rustina-Slides-*.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          body: |
+            ## Rustina Office ${{ github.ref_name }}
+
+            **Desktop Microsoft Office power on Android — 100% offline, zero ads, zero accounts, zero network permissions.**
+
+            ### What's New in ${{ github.ref_name }}
+            - **Per-Architecture Lightweight APKs & Universal Package**: Choose `arm64-v8a` (recommended for modern phones & tablets, 17–37 MB), `armeabi-v7a` (32-bit ARM), `x86_64`, `x86`, or `Universal` (`arm64-v8a` + `armeabi-v7a`).
+            - **Xiaomi / HyperOS / Samsung / AOSP Install Fix**: Dedicated package IDs (`com.rustina.office.{write,tables,slides}`), `extractNativeLibs="true"`, `android:resizeableActivity="true"`, and full size-optimization (`opt-level = "z"`, `panic = "abort"`).
+            - **8+ Inch Tablet Desktop UI Mode**: Automatic detection on tablets >= ~8" (`diag >= 7.8"` & `sw >= 540dp`, or `sw >= 600dp`) switches the layout back to the full horizontal desktop Ribbon, TitleBar, and StatusBar while preserving all Android touch, pinch-zoom, Fill Handle, SAF file picker, and Persian BiDi keyboard rules.
+
+            ### Architecture Guide
+            | Architecture | Best For |
+            | :--- | :--- |
+            | **`arm64-v8a`** *(Recommended)* | Modern Android phones & tablets (Xiaomi, Samsung, Pixel, etc.) — smallest & fastest |
+            | **`armeabi-v7a`** | Older 32-bit ARM Android phones & tablets (Android 7.0+) |
+            | **`universal`** | Single installer bundling both `arm64-v8a` and `armeabi-v7a` |
+            | **`x86_64`** | Android on Chromebooks, PCs, WSA, and 64-bit x86 emulators |
+            | **`x86`** | Older 32-bit x86 tablets and emulators |
+          files: dist/*.apk

@@ -450,15 +450,17 @@ impl WordAndroidApp {
         #[cfg(target_os = "android")]
         {
             let mut st = settings.lock();
+            let tablet = insets::is_tablet();
             if first_run {
                 st.update(|prefs| {
                     prefs.dark_page = true;
-                    prefs.ribbon_collapsed = true;
+                    prefs.ribbon_collapsed = !tablet;
                     if let Some(size) = touch_interface_size() {
                         prefs.interface_size = size;
                     }
                 });
-            } else if st.get().interface_size.percent() == Some(TOUCH_INTERFACE_SCALE_PERCENT)
+            } else if !tablet
+                && st.get().interface_size.percent() == Some(TOUCH_INTERFACE_SCALE_PERCENT)
                 && let Some(size) = touch_interface_size()
             {
                 st.update(|prefs| {
@@ -542,9 +544,8 @@ impl WordAndroidApp {
 #[cfg(target_os = "android")]
 fn touch_interface_size() -> Option<wordcraft_ui_egui::theme::InterfaceSize> {
     let scale = f64::from(insets::display_scale().unwrap_or(TOUCH_DISPLAY_SCALE));
-    wordcraft_ui_egui::theme::InterfaceSize::from_percent(
-        scale * f64::from(TOUCH_INTERFACE_SCALE_PERCENT),
-    )
+    let pct = if insets::is_tablet() { 105 } else { TOUCH_INTERFACE_SCALE_PERCENT };
+    wordcraft_ui_egui::theme::InterfaceSize::from_percent(scale * f64::from(pct))
 }
 
 impl eframe::App for WordAndroidApp {
@@ -849,6 +850,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::process::exit(0);
     }
     insets::init(&app);
+    wordcraft_ui_egui::set_tablet_ui(insets::is_tablet());
     bridge::init(&app);
     if let Some(home) = app.internal_data_path() {
         unsafe { std::env::set_var("HOME", &home) };

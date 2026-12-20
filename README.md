@@ -1,126 +1,127 @@
 <div align="center">
 
-# Rustina Office
+<img src="Write/word-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Write">&nbsp;&nbsp;
+<img src="Tables/grid-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Tables">&nbsp;&nbsp;
+<img src="Slides/deck-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Slides">
 
-**Full-Featured Desktop Office Suite, Rebuilt Lightweight in Rust for Android.**
+# Rustina Office `v1.3.0`
 
-Word Processor · Spreadsheet · Presentations
+### **Full Desktop Microsoft Office Experience on Android — Lightweight, 100% Offline, Zero Ads**
 
-[English](README.md) · [فارسی](README.fa.md) · [Write](Write/README.md) · [Tables](Tables/README.md) · [Slides](Slides/README.md)
+[**نسخه فارسی (Persian README)**](README.fa.md) · [**Direct Downloads (`v1.3.0`)**](#direct-download--v130) · [**Comparison**](#why-rustina-office) · [**Tablet Mode**](#8-inch-tablet-desktop-mode)
 
-[![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%2B%20armv7)-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/RustinaCo/Office/releases)
-[![Written in Rust](https://img.shields.io/badge/written%20in-Rust-b7410e?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
-[![Latest Release](https://img.shields.io/badge/release-v1.2.0-2b47b5?style=for-the-badge&logo=github)](https://github.com/RustinaCo/Office/releases/tag/v1.2.0)
-[![No account](https://img.shields.io/badge/account-none-2ea44f?style=for-the-badge)](#why-rustina-office)
-[![No network permission](https://img.shields.io/badge/network%20permission-none-2ea44f?style=for-the-badge)](#why-rustina-office)
-
-### 📲 [Download Latest APKs (v1.2.0 Release)](https://github.com/RustinaCo/Office/releases/tag/v1.2.0)
-
-| App | Purpose | Architectures | Direct Download |
-| :--- | :--- | :--- | :--- |
-| **Rustina Write** | Documents (`.docx`, `.odt`, `.txt`, `.pdf`) | `arm64-v8a` + `armeabi-v7a` (Android 7+) | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Write-1.2.0.apk) |
-| **Rustina Tables** | Spreadsheets (`.xlsx`, `.csv`, `.tsv`, `.pdf`) | `arm64-v8a` + `armeabi-v7a` (Android 7+) | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Tables-1.2.0.apk) |
-| **Rustina Slides** | Presentations (`.pptx`, `.pdf`, `.png`) | `arm64-v8a` + `armeabi-v7a` (Android 7+) | [⬇️ Download APK](https://github.com/RustinaCo/Office/releases/download/v1.2.0/Rustina-Slides-1.2.0.apk) |
+![Version](https://img.shields.io/badge/Release-v1.3.0-2563eb?style=for-the-badge)
+![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3ddc84?style=for-the-badge&logo=android&logoColor=white)
+![Offline](https://img.shields.io/badge/100%25%20Offline-0%20Network%20Permissions-0f766e?style=for-the-badge)
+![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 
 </div>
 
 ---
 
-## 🚀 What's New in v1.2.0 (Upstream Sync, Universal Android 7+ & Mobile Portrait/Landscape Polish)
+> **No cloud lock-in. No forced logins. No subscriptions. No bloat.**
+> Rustina Office compiles native Rust document, spreadsheet, and presentation engines directly to Android (`aarch64`, `armv7`, `x86_64`, `x86`) so you get **real Microsoft Office (`.docx`, `.xlsx`, `.pptx`) compatibility** in a **15–37 MB** offline package.
 
-- **Upstream Engine & UI Sync (Dec 2026)**:
-  - Synced all three applications (**Write**, **Tables**, **Slides**) with the latest upstream improvements, `craft-libs` shell/canvas upgrades, and native `storytold/egui` BiDi text direction support.
-- **Universal Android 7.0+ Support (`arm64-v8a` + `armeabi-v7a`)**:
-  - Lowered `min_sdk_version` to `24` (Android 7.0) and bundled both 64-bit (`arm64-v8a`) and 32-bit (`armeabi-v7a`) native libraries in each APK so all Android phones and tablets can install directly.
-- **Responsive Phone Landscape Rails & Portrait Layout Fixes**:
-  - **Tables**: Restored vertically-scrollable left `title_rail` and right `footer_rail` in Landscape so **Dark Mode**, **Share**, **Comments**, **Search**, and sheet controls never clip off-screen; made Portrait title bar and ribbon tabs horizontally scrollable with pinned collapse button and enlarged **32px Fill Handle** touch target.
-  - **Slides**: Added vertically-scrollable Landscape `title_rail` & `status_rail`, enabled `RibbonFit::Reduce` overflow menu for hidden Portrait tabs (`Slide Show`, `Record`, `Review`, `View`), and compacted the `Present` button on narrow Portrait screens.
-  - **Write**: Added quick **Dark/Light Mode** toggle in both Portrait TitleBar and Landscape `title_rail`, added vertically-scrollable Landscape `title_rail` & `status_rail`, compacted `AutoSave` on narrow Portrait screens, and defaulted ribbon to collapsed on first launch.
+---
 
-## 🚀 What's New in v1.1.0 (Mobile Gestures & BiDi Release)
+## Core Philosophy & Slogans
 
-- **Persian & Arabic (RTL) Layout Engine**:
-  - Solved the word reversal display bug in Tables when typing Persian/Arabic sentences.
-  - Implemented run-based bidirectional reordering (`unicode-bidi`) integrated with HarfBuzz shaping in cell rendering, cell editor measurement, and formula bar editing.
-- **Two-Finger Pan & Gesture Navigation (Multi-Touch)**:
-  - Native multi-touch pan (`multi_touch().translation_delta`) enabled across all applications.
-  - Scroll horizontally and vertically simultaneously with two fingers without aiming for thin scrollbars.
-- **Smart Touch Selection Disambiguation (Tables)**:
-  - Single-finger drag now scrolls the spreadsheet view smoothly.
-  - Rectangular cell range selection is performed via an enlarged 32px touch target fill handle.
-- **Collapsible Ribbon by Default**:
-  - In mobile portrait viewports, the top ribbon collapses by default, maximizing available document viewing space.
-- **Presentation Slide Gestures (Slides)**:
-  - Added two-finger swipe gestures to navigate slides forward and backward in full view, and pan smoothly in zoomed view.
-- **Frame Pacing & Battery Optimization**:
-  - Native event-driven loop (`ControlFlow::Wait`) ensures GPU and CPU throttle down to 0% idle when not touching, saving battery and preventing phone thermal throttling.
-- **Clean Repository Architecture**:
-  - Removed embedded APK binaries from git tracking, moving app packages exclusively to GitHub Releases.
+- **Zero Network Permissions**: The Android manifests intentionally omit `INTERNET` permission — your documents never leave your device.
+- **Tiny Yet Mighty**: Split per-architecture APKs start at just **15 MB** (`Tables`), **21 MB** (`Slides`), and **30 MB** (`Write`) — **up to 10x smaller** than mainstream mobile office suites.
+- **Desktop Brain, Touch Soul**: Built from a full desktop Rust office codebase, adapted specifically for finger gestures, mobile keyboards, RTL/Persian BiDi text shaping, and Android Storage Access Framework (SAF).
+- **Runs Everywhere (Android 7.0 – Android 15+)**: Ready for Xiaomi HyperOS/MIUI, Samsung One UI, stock AOSP, foldables, Android tablets, and Chromebooks/WSA (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`, and `Universal`).
+
+---
+
+## Direct Download — `v1.3.0`
+
+### Which APK should I pick?
+
+| Architecture | Who should download this? | Notes |
+| :--- | :--- | :--- |
+| **`arm64-v8a`** *(Recommended)* | Almost every modern Android phone & tablet (Xiaomi Redmi Note series, Samsung Galaxy, Pixel, Poco, etc.) | **Smallest & fastest** native build |
+| **`armeabi-v7a`** | Older 32-bit ARM Android phones & tablets (Android 7.0+) | Smallest 32-bit package |
+| **`Universal`** | If you are unsure about your CPU or want one installer to share across ARM phones | Combines `arm64-v8a` + `armeabi-v7a` |
+| **`x86_64`** | Chromebooks, Android-x86 PCs, Windows Subsystem for Android (WSA), 64-bit emulators | Native x64 performance |
+| **`x86`** | Legacy 32-bit x86 tablets and 32-bit emulators | Legacy 32-bit x86 support |
+
+### Official Release Packages (`v1.3.0`)
+
+| Application | Replaces | Formats | `arm64-v8a` *(Recommended)* | `armeabi-v7a` | `Universal` | `x86_64` | `x86` |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Rustina Write** | Microsoft Word | `.docx`, `.doc`, `.rtf`, `.md`, `.pdf` | [**37 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-arm64-v8a.apk) | [**30 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-armeabi-v7a.apk) | [**66 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-universal.apk) | [**37 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-x86_64.apk) | [**39 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Write-1.3.0-x86.apk) |
+| **Rustina Tables** | Microsoft Excel | `.xlsx`, `.xls`, `.ods`, `.csv`, `.pdf` | [**17 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-arm64-v8a.apk) | [**15 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-armeabi-v7a.apk) | [**31 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-universal.apk) | [**18 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-x86_64.apk) | [**19 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Tables-1.3.0-x86.apk) |
+| **Rustina Slides** | Microsoft PowerPoint | `.pptx`, `.ppt`, `.pdf` | [**26 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-arm64-v8a.apk) | [**21 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-armeabi-v7a.apk) | [**46 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-universal.apk) | [**26 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-x86_64.apk) | [**28 MB**](https://github.com/RustinaCo/Office/releases/download/v1.3.0/Rustina-Slides-1.3.0-x86.apk) |
+
+> Browse all assets and checksums on the [**GitHub Releases (`v1.3.0`)**](https://github.com/RustinaCo/Office/releases/tag/v1.3.0) page.
+
+---
+
+## Visual Preview
+
+| **Rustina Write** (Documents) | **Rustina Tables** (Spreadsheets) | **Rustina Slides** (Presentations) |
+| :---: | :---: | :---: |
+| ![Rustina Write](Write/screenshots/document.png) | ![Rustina Tables](Tables/screenshots/grid.png) | ![Rustina Slides](Slides/screenshots/new-deck.png) |
+| Full desktop-fidelity `.docx` editing, page layout, Dark Mode, and PDF export | Fast formulas, formatting, charts, pinch-zoom & 32px touch Fill Handle | High-precision slide editing, shapes, animations & presentation mode |
 
 ---
 
 ## Why Rustina Office?
 
-- **No account, ever.** Nothing to sign up for and nothing to sign into — there is no login between you and your file.
-- **No ads, no telemetry, and no network permission at all.** Android will not let these apps phone home, because they never ask for the permission.
-- **Small footprint.** 9.4 MB to 19 MB per app, complete fonts included — a fraction of the size of the mainstream suites.
-- **Native file formats.** `.docx`, `.xlsx`, `.pptx` open, edit and save back in the exact same format.
-- **Fully offline.** Edit, save, export to PDF and run slide shows in airplane mode. Nothing waits for a connection.
-- **Your files stay where they are.** Open and save in any folder Android's file picker can see, including Google Drive, OneDrive, Nextcloud, Syncthing or local storage.
-- **The whole desktop power, tuned for mobile.** The same ribbon tabs, formulas, and dialogs as desktop versions, optimized for touchscreen interaction.
-- **Persian & RTL written properly.** Full support for right-to-left paragraphs, correct cursive letter joining and bidirectional runs, bundled with 22 open-licensed Persian/Arabic font families.
+| Feature | **Rustina Office `v1.3.0`** | Microsoft 365 Mobile | Google Docs / Sheets / Slides | WPS Office |
+| :--- | :--- | :--- | :--- | :--- |
+| **Installer Size** | **15 – 37 MB** *(single-ABI)* | 250+ MB | 200+ MB across apps | 200+ MB + heavy cache |
+| **Account / Sign-In** | **Never required** | Microsoft account required | Google account required | Account / cloud push |
+| **100% Offline** | **Yes (`0` internet permissions)** | Requires online sign-in checks | Must pre-sync per file | Background sync & cloud services |
+| **Ads & Trackers** | **Zero** | Diagnostics & telemetry | Google usage analytics | Frequent ads & paywalls |
+| **Native Office Formats** | **`.docx`, `.xlsx`, `.pptx`** | Native | Converts to Google format | Native (many tools paywalled) |
+| **Tablet 8"+ Desktop UI** | **Automatic full Desktop Ribbon** | Stripped-down mobile UI | Simplified web-style UI | Cluttered multi-tab ads |
+| **Persian / Arabic BiDi** | **Built-in RTL word-order shaping** | Basic | Basic | Often inconsistent |
+| **Source Code** | **Open Source (MIT)** | Proprietary | Proprietary | Proprietary |
 
 ---
 
-## The Applications
+## What's New in `v1.3.0`
 
-<div align="center">
+### 1. Massive Size Reduction & Multi-Architecture Distribution
+- Enabled size-focused LTO optimization (`opt-level = "z"`, `panic = "abort"`) and split packages by CPU ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) alongside `Universal`.
+- Cut recommended phone download sizes by **50–55%** (`Write`: 85 MB → **37 MB**, `Slides`: 58 MB → **26 MB**, `Tables`: 31 MB → **17 MB**).
 
-| **[Rustina Write](Write/README.md)** | **[Rustina Tables](Tables/README.md)** | **[Rustina Slides](Slides/README.md)** |
-|:---:|:---:|:---:|
-| <a href="Write/README.md"><img src="Write/screenshots/file-page.png" width="220"></a> | <a href="Tables/README.md"><img src="Tables/screenshots/file-page.png" width="220"></a> | <a href="Slides/README.md"><img src="Slides/screenshots/new-deck.png" width="220"></a> |
-| **Word Processor** | **Spreadsheet Engine** | **Presentation Designer** |
+### 2. Broad Android Installation & OEM Compatibility (Xiaomi / Samsung / AOSP)
+- Assigned clean, dedicated package identifiers:
+  - `com.rustina.office.write`
+  - `com.rustina.office.tables`
+  - `com.rustina.office.slides`
+- Enabled `android:extractNativeLibs="true"` and `android:resizeableActivity="true"` with `minSdkVersion 24` (`Android 7.0`) and `targetSdkVersion 35` (`Android 15`), resolving installer parsing/signature conflicts on Xiaomi HyperOS, MIUI, Samsung, and custom ROMs.
 
-</div>
-
-- **[Rustina Write](Write/README.md)**: Styles, complete paragraph and page formatting, tables, columns, headers, footers, footnotes, comments, track changes, find & replace, navigation pane, table of contents, citations, and CSV mail merge.
-- **[Rustina Tables](Tables/README.md)**: Cell styles, number formatting, conditional formatting, borders/fills, freeze panes, merge cells, fill handle, auto-filters, dependency-graph formula engine with **500+ functions**, dynamic arrays (`LET`, `LAMBDA`, `MAP`, `REDUCE`, `SCAN`), PivotTables, and 17 chart types.
-- **[Rustina Slides](Slides/README.md)**: Slide masters, 11 layouts, 8 themes, sections, presenter notes, 150+ shapes, connectors, freeform drawing, gradient fills, transitions (including Morph), animations, and presenter view.
-
----
-
-## How It Compares
-
-| Feature | **Rustina Office** | Microsoft 365 Mobile | Google Docs / Sheets |
-| :--- | :--- | :--- | :--- |
-| **Account** | **None** | Microsoft account required | Google account required |
-| **Price** | **Free (MIT)** | Free with limited features | Free for personal use |
-| **Works Offline** | **Always (0 network permissions)** | Sign-in required | Files must be pre-synced |
-| **Telemetry / Ads** | **Zero** | Microsoft diagnostics | Google usage tracking |
-| **Download Size** | **9.4 – 19 MB** | 200+ MB per app | Heavy multi-service app |
-| **File Formats** | **Native `.docx`, `.xlsx`, `.pptx`** | Native | Converted to Google format |
+### 3. 8+ Inch Tablet Desktop Mode
+- On screens **~8 inches and larger** (`diag >= 7.8"` & `sw >= 540dp`, or `sw >= 600dp`), Rustina Office automatically restores the **full horizontal Desktop Ribbon, TitleBar, and StatusBar** at crisp `105%` UI scale — giving tablet users the exact layout of Windows desktop Office!
+- All Android touch ergonomics remain active even in Tablet Desktop Mode:
+  - Two-finger smooth pan & pinch-to-zoom (`Tables` & `Write` / `Slides`)
+  - 32px touch-friendly Fill Handle & long-press rectangular/word selection
+  - Native Android soft-keyboard (`EditText` IME) with Persian/Arabic BiDi word-order correction
+  - System Storage Access Framework (SAF) file picker without broad storage permissions
 
 ---
 
 ## Building from Source
 
 ```bash
-# 1. Install toolchain & Android target
-rustup target add aarch64-linux-android
-cargo install cargo-apk2
+# 1. Install Android Rust targets & cargo-apk2
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+cargo install cargo-apk2 --locked
 
-# 2. Configure Android SDK / NDK environment
-export ANDROID_HOME=$HOME/Android/Sdk
-export ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/<version>
+# 2. Export Android SDK & NDK (NDK 27 recommended)
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
 
-# 3. Build APK for any application (e.g. Tables):
-cd Tables/grid-android
-cargo apk2 build --lib --release
+# 3. Build a single-architecture APK (example: Write arm64-v8a)
+cd Write/word-android
+cargo apk2 build --release --lib --target aarch64-linux-android
 ```
 
 ---
 
-## License
+## License & Credits
 
-Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details. Full acknowledgments and upstream credits are documented in [`CREDITS.md`](CREDITS.md).
+Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for full terms and [`CREDITS.md`](CREDITS.md) for upstream project acknowledgments.

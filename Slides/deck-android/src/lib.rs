@@ -441,8 +441,13 @@ impl DeckAndroidApp {
 
         #[cfg(target_os = "android")]
         {
-            app.ui.ui_scale = TOUCH_UI_SCALE;
-            app.ui.ribbon_collapsed = true;
+            if insets::is_tablet() {
+                app.ui.ui_scale = 1.05;
+                app.ui.ribbon_collapsed = false;
+            } else {
+                app.ui.ui_scale = TOUCH_UI_SCALE;
+                app.ui.ribbon_collapsed = true;
+            }
         }
         let _ = app.run("file.new", serde_json::json!({}));
 
@@ -635,15 +640,16 @@ impl DeckAndroidApp {
             egui::Color32::WHITE
         };
         let (top_dp, bottom_dp) = insets::current();
+        let zoom = if insets::is_tablet() { 1.05 } else { TOUCH_ZOOM };
         let frame = egui::Frame::NONE.fill(bar);
         egui::Panel::top("deck_android_safe_top")
-            .exact_size(top_dp / TOUCH_ZOOM)
+            .exact_size(top_dp / zoom)
             .frame(frame)
             .show_separator_line(false)
             .resizable(false)
             .show(ui, |_ui| {});
         egui::Panel::bottom("deck_android_safe_bottom")
-            .exact_size(bottom_dp / TOUCH_ZOOM)
+            .exact_size(bottom_dp / zoom)
             .frame(frame)
             .show_separator_line(false)
             .resizable(false)
@@ -740,6 +746,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::process::exit(0);
     }
     insets::init(&app);
+    deckcraft_ui_egui::set_tablet_ui(insets::is_tablet());
     bridge::init(&app);
     if let Some(home) = app.internal_data_path() {
         unsafe { std::env::set_var("HOME", &home) };

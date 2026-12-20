@@ -6,7 +6,7 @@
 //! conservative dp constants — a slightly tall spacer beats content under the
 //! status bar.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use jni::objects::{JObject, JValue};
 use jni::sys::jint;
@@ -18,6 +18,11 @@ const FALLBACK_BOTTOM_DP: f32 = 48.0;
 
 static TOP_BITS: AtomicU32 = AtomicU32::new(FALLBACK_TOP_DP.to_bits());
 static BOTTOM_BITS: AtomicU32 = AtomicU32::new(FALLBACK_BOTTOM_DP.to_bits());
+static TABLET_8_INCH: AtomicBool = AtomicBool::new(false);
+
+pub fn is_tablet() -> bool {
+    TABLET_8_INCH.load(Ordering::Relaxed)
+}
 /// The display's pixels per dp (egui's native pixels-per-point). 0 = unknown.
 static SCALE_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 
@@ -219,5 +224,25 @@ fn display_density(env: &mut Env, activity: &JObject) -> Option<f32> {
         .f()
         .ok()?;
     SCALE_BITS.store(density.to_bits(), Ordering::Relaxed);
+    if let (Ok(w), Ok(h), Ok(xdpi), Ok(ydpi)) = (
+        env.get_field(&metrics, jni_str!("widthPixels"), jni_sig!("I"))
+            .and_then(|v| v.i()),
+        env.get_field(&metrics, jni_str!("heightPixels"), jni_sig!("I"))
+            .and_then(|v| v.i()),
+        env.get_field(&metrics, jni_str!("xdpi"), jni_sig!("F"))
+            .and_then(|v| v.f()),
+        env.get_field(&metrics, jni_str!("ydpi"), jni_sig!("F"))
+            .and_then(|v| v.f()),
+    ) && xdpi > 50.0
+        && ydpi > 50.0
+        && density > 0.1
+    {
+        let diag_in = ((w as f32 / xdpi).powi(2) + (h as f32 / ydpi).powi(2)).sqrt();
+        let sw_dp = (w.min(h) as f32) / density;
+        TABLET_8_INCH.store(
+            (diag_in >= 7.8 && sw_dp >= 540.0) || sw_dp >= 600.0,
+            Ordering::Relaxed,
+        );
+    }
     Some(density)
 }
