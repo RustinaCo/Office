@@ -87,6 +87,24 @@ jobs:
           fi
           cargo apk2 --version || true
 
+      - name: Prepare Android signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KS_PATH="$RUNNER_TEMP/release.keystore"
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
+            KS_PASS="${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD secret must be set when ANDROID_KEYSTORE_BASE64 is provided}"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not configured; generating an ephemeral CI keystore."
+            KS_PASS="ephemeral-$(date +%s)"
+            keytool -genkeypair -v -keystore "$KS_PATH" -storepass "$KS_PASS" -keypass "$KS_PASS" -alias rustina -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Rustina CI, OU=Build, O=Rustina, L=Local, ST=Local, C=US"
+          fi
+          echo "CARGO_APK_RELEASE_KEYSTORE=$KS_PATH" >> "$GITHUB_ENV"
+          echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+
       - name: Build all architecture APKs for ${{ matrix.name }}
         shell: bash
         run: |

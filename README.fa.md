@@ -113,9 +113,11 @@
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 cargo install cargo-apk2 --locked
 
-# ۲. معرفی مسیر Android SDK و NDK (پیشنهادی: NDK 27)
+# ۲. معرفی مسیر Android SDK، NDK و کلید امضای خصوصی شما
 export ANDROID_HOME="$HOME/Android/Sdk"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+export CARGO_APK_RELEASE_KEYSTORE="$PWD/release.keystore"
+export CARGO_APK_RELEASE_KEYSTORE_PASSWORD="your-keystore-password"
 
 # ۳. کامپایل APK برای یک معماری مشخص (مثلاً Write arm64-v8a):
 cd Write/word-android

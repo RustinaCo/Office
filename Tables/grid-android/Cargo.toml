@@ -87,10 +87,6 @@ mime_type = "application/pdf"
 name = "net.craftsuite.gridcraft.FilePickerActivity"
 exported = false
 
-[package.metadata.android.signing.release]
-path = "../../release.keystore"
-keystore_password = "android"
-
 [patch.crates-io]
 egui = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }
 eframe = { git = "https://github.com/storytold/egui.git", rev = "2bb73d8a200c75634e547460124e6ed1b280547f" }

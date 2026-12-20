@@ -15,3 +15,9 @@ plan/
 *.apk
 apk/
 
+# Android signing keystores & credentials (never commit!)
+*.keystore
+*.jks
+*.p12
+keystore.properties
+

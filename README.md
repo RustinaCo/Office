@@ -111,9 +111,11 @@
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 cargo install cargo-apk2 --locked
 
-# 2. Export Android SDK & NDK (NDK 27 recommended)
+# 2. Export Android SDK, NDK, and your private release keystore
 export ANDROID_HOME="$HOME/Android/Sdk"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+export CARGO_APK_RELEASE_KEYSTORE="$PWD/release.keystore"
+export CARGO_APK_RELEASE_KEYSTORE_PASSWORD="your-keystore-password"
 
 # 3. Build a single-architecture APK (example: Write arm64-v8a)
 cd Write/word-android
