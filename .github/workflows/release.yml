@@ -50,10 +50,16 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" || true
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
           find "$SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 ! -name "27.0.12077973" -exec rm -rf {} + || true
-          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$SDK_ROOT/ndk/27.0.12077973" >> "$GITHUB_ENV"
+          NDK_PATH="$SDK_ROOT/ndk/27.0.12077973"
+          if [[ ! -d "$NDK_PATH" ]]; then
+            NDK_PATH="$(ls -d "$SDK_ROOT/ndk/"* | sort -V | tail -n1)"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          ls -la "$SDK_ROOT/ndk" "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools"
           df -h
 
       - name: Install Rust toolchain & Android targets
@@ -77,6 +83,7 @@ jobs:
           if ! command -v cargo-apk2 >/dev/null 2>&1; then
             cargo install cargo-apk2 --locked
           fi
+          cargo apk2 --version || true
 
       - name: Build all architecture APKs for ${{ matrix.name }}
         shell: bash
@@ -87,7 +94,8 @@ jobs:
             VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "${{ matrix.dir }}/Cargo.toml" | head -n1)"
           fi
           mkdir -p dist
-          BT="$ANDROID_HOME/build-tools/35.0.0"
+          BT="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n1)"
+          echo "Using ANDROID_HOME=$ANDROID_HOME ANDROID_NDK_HOME=$ANDROID_NDK_HOME BT=$BT VERSION=$VERSION"
 
           pushd "${{ matrix.dir }}" >/dev/null
 
