@@ -18,6 +18,8 @@ pub(super) struct Content<'a, 'b> {
     pub(super) rtl: bool,
     /// The theme's sizes, from which each pane's least width and first float size come.
     pub(super) size: SizeTokens,
+    /// An upright phone: the pane opens under the document, which has no room beside it.
+    pub(super) sheet: bool,
 }
 
 /// Draw the open panes around the document and run `centre` in what they leave. Call in place of the document's
@@ -27,16 +29,25 @@ pub fn show(app: &mut WordApp, ui: &mut Ui, mut centre: impl FnMut(&mut Ui, &mut
         let env = Env::of(ui);
         (env.direction.is_rtl(), env.tokens.size)
     };
-    let open = open(app);
+    let mut open = open(app);
+    let sheet = crate::is_mobile_narrow(ui);
+    if sheet {
+        // One pane at a time under the document: the one opened last.
+        open.drain(..open.len().saturating_sub(1));
+    }
     let requests = {
         let cell = RefCell::new(&mut *app);
-        let mut content = Content { app: &cell, rtl, size };
+        let mut content = Content { app: &cell, rtl, size, sheet };
         PaneArea::new(tl!("Task Panes").to_owned(), &open, &mut content)
             .policy(SidePolicy::Columns)
             .show(ui, |ui, cx| centre(ui, cx, &mut cell.borrow_mut()))
             .requests
     };
     for request in requests {
+        // The places and sizes a wide screen keeps are not the sheet's.
+        if sheet && !matches!(request, PaneRequest::Close(_)) {
+            continue;
+        }
         apply(app, request, rtl);
     }
 }

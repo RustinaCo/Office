@@ -461,6 +461,15 @@ impl eframe::App for GridAndroidApp {
         // The overlay is the one way to the keyboard; what the grid just wrote makes winit raise it too.
         #[cfg(target_os = "android")]
         ctx.output_mut(|o| o.ime = None);
+        // Enter on a hardware keyboard reaches the sheet itself; the next cell opens as it does for the phone's.
+        #[cfg(target_os = "android")]
+        if OVERLAY.load(Ordering::SeqCst)
+            && self.0.editor.is_none()
+            && self.0.message.is_none()
+            && ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Tab))
+        {
+            self.0.begin_edit(None, false);
+        }
     }
 }
 

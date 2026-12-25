@@ -585,6 +585,8 @@ impl DeckAndroidApp {
 
         let mut app = SlideApp::new(&ctx, platform)
             .unwrap_or_else(|e| panic!("deck-android: SlideApp::new failed: {e}"));
+        #[cfg(target_os = "android")]
+        ctx.add_plugin(ime_text::TakeRequest);
         app.disable_presenter_view();
         app.hide_about_community_link();
 
@@ -659,7 +661,10 @@ impl eframe::App for DeckAndroidApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         // The tap that leaves the start screen is not one on the text behind it.
-        self.on_start.set(deckcraft_ui_egui::start::active());
+        // (The pass may run twice on one input.)
+        if ctx.current_pass_index() == 0 {
+            self.on_start.set(deckcraft_ui_egui::start::active());
+        }
         self.apply_mobile_chrome(&ctx, ui);
         // `egui::Panel` only moves the parent's cursor, but `AppShell` lays out from
         // `ui.max_rect()`, so the app must be given the safe rect explicitly.
@@ -700,8 +705,6 @@ impl eframe::App for DeckAndroidApp {
             }
             self.ime_poll_overlay(&ctx, closed);
             self.track_long_press(&ctx);
-            // The overlay is the one way to the keyboard; left in place, this makes winit raise it too.
-            ctx.output_mut(|o| o.ime = None);
         }
     }
 }
@@ -718,7 +721,7 @@ static IME_COMMIT: AtomicBool = AtomicBool::new(false);
 impl DeckAndroidApp {
     fn ime_poll_overlay(&self, ctx: &egui::Context, closed: bool) {
         static GATE: Mutex<ime_text::Gate> = Mutex::new(ime_text::Gate::new());
-        let field = ctx.output(|o| o.ime.as_ref().map(|ime| (ime.owner, ime.rect)));
+        let field = ime_text::field();
         let ime_active = field.is_some();
         deckcraft_ui_egui::set_ime_up(insets::current().4 > 0.0);
         let (tap, now) = ctx.input(|i| {
@@ -759,7 +762,7 @@ impl DeckAndroidApp {
     }
 
     fn track_long_press(&self, ctx: &egui::Context) {
-        let editing = ctx.output(|o| o.ime.is_some());
+        let editing = ime_text::field().is_some();
         let mut tracked = LONG_PRESS.lock().unwrap_or_else(|e| e.into_inner());
         ctx.input(|i| {
             for e in &i.events {

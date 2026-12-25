@@ -205,7 +205,13 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
     }
     let Some((_, info)) = app.grid.pivot_fields.clone() else { return };
     let mut drop = None;
-    let pane = egui::Panel::right("pivot_pane").default_size(280.0).resizable(true).frame(egui::Frame::NONE.fill(t.ribbon).inner_margin(10)).show(
+    let pane = (if crate::is_mobile_narrow(ui) {
+        egui::Panel::bottom("pivot_pane_sheet").default_size((ui.available_height() * 0.6).max(200.0))
+    } else {
+        egui::Panel::right("pivot_pane").default_size(280.0)
+    })
+    .resizable(true)
+    .frame(egui::Frame::NONE.fill(t.ribbon).inner_margin(10)).show(
         ui,
         |ui| {
             ui.label(egui::RichText::new(lang.tr("PivotTable Fields")).font(theme::ui_bold(15.0)));

@@ -20,8 +20,12 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
     let Some(pane) = app.grid.pane.clone().or_else(|| app.session.comments_pane.then(|| "comments".to_string())) else { return };
     let t = Tokens::get(ui.ctx());
     // Capped at half the window so a pane can never cover the sheet, whatever its content asks for.
-    let max = (ui.available_width() / 2.0).max(300.0);
-    let panel = egui::Panel::right("task_pane").default_size(300.0).max_size(max).resizable(true);
+    let panel = if crate::is_mobile_narrow(ui) {
+        // An upright phone has no room beside the sheet.
+        egui::Panel::bottom("task_pane_sheet").default_size(280.0).max_size((ui.available_height() * 0.7).max(160.0)).resizable(true)
+    } else {
+        egui::Panel::right("task_pane").default_size(300.0).max_size((ui.available_width() / 2.0).max(300.0)).resizable(true)
+    };
     panel.frame(egui::Frame::NONE.fill(t.ribbon).inner_margin(10)).show(ui, |ui| {
         ui.horizontal(|ui| {
             let title = match pane.as_str() {

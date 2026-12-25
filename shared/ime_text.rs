@@ -25,6 +25,28 @@ pub fn events(sent: &mut String, now: &str, deletes: u32) -> Vec<Event> {
     out
 }
 
+static FIELD: std::sync::Mutex<Option<(egui::Id, egui::Rect)>> = std::sync::Mutex::new(None);
+
+/// The focused text and its place, as the last pass left it.
+pub fn field() -> Option<(egui::Id, egui::Rect)> {
+    *FIELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Takes the pass's keyboard request for `field`. Left in place it makes winit raise a keyboard of its own, which
+/// types past the hidden text box. Add it after the framework's plugin, which writes the request as the pass ends.
+pub struct TakeRequest;
+
+impl egui::Plugin for TakeRequest {
+    fn debug_name(&self) -> &'static str {
+        "rustina_keyboard"
+    }
+
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        let asked = ui.ctx().output_mut(|o| o.ime.take()).map(|ime| (ime.owner, ime.rect));
+        *FIELD.lock().unwrap_or_else(|e| e.into_inner()) = asked;
+    }
+}
+
 /// Decides when a focused text shows the keyboard: when a tap brought the user to it. A text the
 /// app focuses on its own does not, and what the user last chose for a text, open or closed, holds
 /// when the focus leaves it for a button and comes back.

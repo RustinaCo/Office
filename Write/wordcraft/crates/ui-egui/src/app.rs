@@ -243,6 +243,9 @@ impl WordApp {
         env.sizes = std::sync::Arc::clone(&APP_SIZES);
         // Windows can show its own I-beam white over a light field (#7757, #8983); other platforms ignore this.
         env.values.set(WindowsTextCursor::Painted);
+        if crate::is_touch_ui() {
+            env.values.set(craft::ui::style::ScrollBarSize::Slim);
+        }
         env
     }
 

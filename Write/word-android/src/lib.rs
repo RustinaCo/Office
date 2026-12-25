@@ -505,6 +505,8 @@ impl WordAndroidApp {
         if let Err(e) = embed::install(&ctx, spec, &wordcraft_ui_egui::ui_fonts(lang)) {
             log::error!("word-android: embed::install failed: {e:?}");
         }
+        #[cfg(target_os = "android")]
+        ctx.add_plugin(ime_text::TakeRequest);
 
         let files_state = Arc::new(Mutex::new(AndroidFilesState::default()));
         let files: Arc<dyn Files> = Arc::new(AndroidFiles::new(files_state.clone()));
@@ -636,7 +638,10 @@ impl eframe::App for WordAndroidApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         // The tap that leaves the start screen is not one on the text behind it.
-        self.on_start.set(wordcraft_ui_egui::start::active());
+        // (The pass may run twice on one input.)
+        if ctx.current_pass_index() == 0 {
+            self.on_start.set(wordcraft_ui_egui::start::active());
+        }
         self.apply_mobile_chrome(&ctx, ui);
         // `egui::Panel` only moves the parent's cursor, but the shell lays out from
         // `ui.max_rect()`, so the app must be handed the safe rect explicitly.
@@ -663,8 +668,6 @@ impl eframe::App for WordAndroidApp {
                 | wordcraft_ui_egui::phone_ribbon::take_hide_keyboard();
             self.ime_poll_overlay(&ctx, closed);
             self.track_long_press(&ctx);
-            // The overlay is the one way to the keyboard; left in place, this makes winit raise it too.
-            ctx.output_mut(|o| o.ime = None);
         }
     }
 }
@@ -678,7 +681,7 @@ static IME_COMMIT: AtomicBool = AtomicBool::new(false);
 impl WordAndroidApp {
     fn ime_poll_overlay(&self, ctx: &egui::Context, closed: bool) {
         static GATE: Mutex<ime_text::Gate> = Mutex::new(ime_text::Gate::new());
-        let field = ctx.output(|o| o.ime.as_ref().map(|ime| (ime.owner, ime.rect)));
+        let field = ime_text::field();
         let ime_active = field.is_some();
         wordcraft_ui_egui::set_ime_up(insets::current_all().4 > 0.0);
         let (tap, now) = ctx.input(|i| {
@@ -737,7 +740,7 @@ impl WordAndroidApp {
     }
 
     fn track_long_press(&self, ctx: &egui::Context) {
-        let editing = ctx.output(|o| o.ime.is_some());
+        let editing = ime_text::field().is_some();
         if !editing {
             *LONG_PRESS.lock().unwrap_or_else(|e| e.into_inner()) = None;
             return;

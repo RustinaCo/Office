@@ -180,10 +180,20 @@ fn pane_body(app: &mut WordApp, ui: &mut Ui, pane: Pane) {
 
 impl PaneContent<Pane> for Content<'_, '_> {
     fn spec(&self, pane: &Pane) -> PaneSpec {
-        pane.spec(&self.size)
+        let mut spec = pane.spec(&self.size);
+        if self.sheet {
+            spec.edges = PaneEdges::ALL;
+            spec.limits = SizeLimits { min: vec2(0.0, 160.0), max: Some(vec2(SizeLimits::BOUND, 420.0)) };
+            spec.movable = false;
+            spec.menu = false;
+        }
+        spec
     }
 
     fn state(&self, pane: &Pane) -> Option<PaneState> {
+        if self.sheet {
+            return Some(PaneState::docked(PaneEdge::Bottom, 280.0));
+        }
         Some(state::pane_state(&self.app.borrow(), *pane, self.rtl))
     }
 

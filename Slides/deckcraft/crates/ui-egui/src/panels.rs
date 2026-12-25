@@ -111,16 +111,19 @@ impl Content<'_, '_> {
     }
 }
 
+/// The height of a pane that opens under the slide on an upright phone, which has no room beside it.
+const SHEET: f32 = 300.0;
+
 impl PaneContent<Pane> for Content<'_, '_> {
     fn spec(&self, pane: &Pane) -> PaneSpec {
         let (edge, size, min, max) = match pane {
             Pane::Thumbs if self.mobile_narrow => (PaneEdge::Bottom, 104.0, 76.0, 156.0),
             Pane::Thumbs => (PaneEdge::Start, 236.0, 150.0, 420.0),
-            Pane::Outline if self.mobile_narrow => (PaneEdge::Start, 200.0, 140.0, 260.0),
+            Pane::Outline if self.mobile_narrow => (PaneEdge::Bottom, SHEET, 160.0, 420.0),
             Pane::Outline => (PaneEdge::Start, 360.0, 240.0, 520.0),
             // Two lines of notes: the notes pane opens at its least height, as 0.19's did.
             Pane::Notes => (PaneEdge::Bottom, 160.0, 78.0, 400.0),
-            Pane::Task(_) if self.mobile_narrow => (PaneEdge::End, 220.0, 160.0, 280.0),
+            Pane::Task(_) if self.mobile_narrow => (PaneEdge::Bottom, SHEET, 160.0, 420.0),
             Pane::Task(_) => (PaneEdge::End, 300.0, 240.0, 520.0),
         };
         let mut spec = PaneSpec::new(self.title(pane), PaneState::docked(edge, size), vec2(size, size));
@@ -129,7 +132,7 @@ impl PaneContent<Pane> for Content<'_, '_> {
         spec.title_bar = spec.closable;
         spec.menu = false;
         spec.collection_body = matches!(pane, Pane::Thumbs | Pane::Outline);
-        if matches!(pane, Pane::Task(_)) {
+        if matches!(pane, Pane::Task(_)) && !self.mobile_narrow {
             spec.edges = PaneEdges::SIDES;
         }
         spec.limits = if edge == PaneEdge::Bottom {
@@ -145,10 +148,10 @@ impl PaneContent<Pane> for Content<'_, '_> {
         Some(match pane {
             Pane::Thumbs if self.mobile_narrow => PaneState::docked(PaneEdge::Bottom, 104.0),
             Pane::Thumbs => PaneState::docked(PaneEdge::Start, app.ui.thumbs_width),
-            Pane::Outline if self.mobile_narrow => PaneState::docked(PaneEdge::Start, 200.0),
+            Pane::Outline if self.mobile_narrow => PaneState::docked(PaneEdge::Bottom, SHEET),
             Pane::Outline => PaneState::docked(PaneEdge::Start, 360.0),
             Pane::Notes => PaneState::docked(PaneEdge::Bottom, app.ui.notes_height),
-            Pane::Task(_) if self.mobile_narrow => PaneState::docked(PaneEdge::End, app.ui.pane_width.clamp(160.0, 260.0)),
+            Pane::Task(_) if self.mobile_narrow => PaneState::docked(PaneEdge::Bottom, SHEET),
             Pane::Task(_) => PaneState::docked(PaneEdge::End, app.ui.pane_width),
         })
     }

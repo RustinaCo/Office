@@ -163,7 +163,9 @@ public class AndroidBridge {
             if (!edit.getText().toString().equals(next)) {
                 suppressTextWatcher = true;
                 try {
-                    edit.setText(next);
+                    // Not setText: that restarts the keyboard, which leaves its number page after every cell.
+                    Editable now = edit.getText();
+                    now.replace(0, now.length(), next);
                     edit.setSelection(edit.getText().length());
                 } finally {
                     suppressTextWatcher = false;
