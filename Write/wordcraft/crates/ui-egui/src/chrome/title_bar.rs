@@ -96,7 +96,7 @@ const TITLE_FIT_GAP: f32 = 16.0;
 
 /// AutoSave and the Quick Access Toolbar, at the start of the bar; returns the rect they took.
 fn leading(app: &mut WordApp, ui: &mut Ui) -> Option<egui::Rect> {
-    let switch = autosave(app, ui);
+    let switch = autosave(app, ui, crate::is_mobile_narrow(ui));
     // Hidden (#1945): neither the buttons nor the … menu; the title centres as before.
     let toolbar = if app.ui.quick_access_toolbar { quick_access(app, ui) } else { None };
     super::union([Some(switch), toolbar].into_iter().flatten())
@@ -104,7 +104,7 @@ fn leading(app: &mut WordApp, ui: &mut Ui) -> Option<egui::Rect> {
 
 /// The AutoSave switch: off and with the reason as its tooltip when AutoSave can't cover the document (#196,
 /// #176); a click then offers Save As where that helps. Returns the rect it took.
-fn autosave(app: &mut WordApp, ui: &mut Ui) -> egui::Rect {
+fn autosave(app: &mut WordApp, ui: &mut Ui, bare: bool) -> egui::Rect {
     // A file read from disk here is off, not blocked: the switch turns it on (#3307).
     let block = app.autosave_switch_block();
     let on = app.autosaves() && block.is_none();
@@ -112,8 +112,7 @@ fn autosave(app: &mut WordApp, ui: &mut Ui) -> egui::Rect {
     // The small switch, as the old title bar drew it.
     // The label is muted while AutoSave is off (#7681); craft keeps the full ink where muted would fall below text contrast.
     let ink = if on { AfterInk::Normal } else { AfterInk::Muted };
-    let narrow = crate::is_mobile_narrow(ui);
-    let label = if narrow { String::new() } else { tl!("AutoSave").to_string() };
+    let label = if bare { String::new() } else { tl!("AutoSave").to_string() };
     let out = with_env(
         ui,
         |o| {
@@ -315,12 +314,16 @@ fn trailing(app: &mut WordApp, ui: &mut Ui, step: usize) -> Option<egui::Rect> {
             let _ = app.run("ui.discord", json!({}));
         }
     }
-    let theme_btn = IconButton::command(IconId::new("themes"), CommandRef::new("ui.dark"))
+    let theme_btn = IconButton::command(IconId::new("contrast"), CommandRef::new("ui.dark"))
         .label(tl!("Dark Mode").to_string())
         .glyphs(GlyphRole::Tool)
         .tooltip(TooltipSpec::new(tl!("Switch light/dark theme").to_string()))
         .show(ui);
     rects.push(theme_btn.response.rect);
+    // A phone gives the account's room to the document's name; the name is set in File › Options.
+    if crate::is_mobile_narrow(ui) {
+        return super::union(rects);
+    }
     let initials: String = app.session.user_initials().chars().take(2).collect();
     let out = Avatar::new(app.session.author.clone())
         .initials(initials)
@@ -354,12 +357,12 @@ pub(crate) fn show_rail(ui: &mut Ui, _cx: &mut craft::ui::contract::BodyCx<'_>, 
                     .glyphs(GlyphRole::Tool)
                     .enabled(qat_enabled(ui.ctx(), app, "file.save"))
                     .show(ui);
-                let _ = IconButton::command(IconId::new("themes"), CommandRef::new("ui.dark"))
+                let _ = IconButton::command(IconId::new("contrast"), CommandRef::new("ui.dark"))
                     .label(tl!("Dark Mode").to_string())
                     .glyphs(GlyphRole::Tool)
                     .tooltip(TooltipSpec::new(tl!("Switch light/dark theme").to_string()))
                     .show(ui);
-                let _ = autosave(app, ui);
+                let _ = autosave(app, ui, true);
                 let _ = IconButton::command(crate::icons::for_command("edit.undo"), CommandRef::new("edit.undo"))
                     .label(tl!("Undo").to_string())
                     .glyphs(GlyphRole::Tool)

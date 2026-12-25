@@ -619,6 +619,8 @@ pub fn status_bar(app: &mut SheetApp, ui: &mut Ui) {
                         if zl.clicked() {
                             app.open_dialog("zoom", json!({}));
                         }
+                        // A phone zooms by pinching, and the view modes are on the View tab.
+                        if !narrow {
                         ui.add_space(4.0);
                         if crate::widgets::icon_button(ui, Icon::Plus, t.text_dim, "Zoom In", vec2(18.0, 18.0)).clicked() {
                             let z = ((zoom as f32 / 10.0).floor() * 10.0 + 10.0).min(400.0);
@@ -658,6 +660,7 @@ pub fn status_bar(app: &mut SheetApp, ui: &mut Ui) {
                             if resp.on_hover_text(tip).clicked() {
                                 app.run_or_alert(cmd, json!({}));
                             }
+                        }
                         }
                         ui.add_space(if narrow { 6.0 } else { 16.0 });
                     // The layout runs right to left, so the last statistic is drawn first.

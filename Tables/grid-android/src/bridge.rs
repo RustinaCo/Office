@@ -156,6 +156,18 @@ pub fn ime_poll() -> String {
     .unwrap_or_default()
 }
 
+/// Backspaces the user pressed past the start of the mirrored text.
+pub fn ime_take_deletes() -> u32 {
+    with_class(|env, cls| {
+        env.call_static_method(cls, jni_str!("imeTakeDeletes"), jni_sig!("()I"), &[])
+            .ok()?
+            .i()
+            .ok()
+    })
+    .and_then(|n| u32::try_from(n).ok())
+    .unwrap_or(0)
+}
+
 pub fn ime_take_done() -> bool {
     with_class(|env, cls| {
         env.call_static_method(cls, jni_str!("imeTakeDone"), jni_sig!("()Z"), &[])

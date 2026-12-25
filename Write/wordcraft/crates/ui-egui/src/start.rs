@@ -29,7 +29,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> bool {
         return true;
     }
     let page = |app: &mut WordApp, id: &str| drop(app.run("ui.backstage", json!({"value": true, "page": id})));
-    match screen::start(ui, &BRAND, ui.style().visuals.dark_mode, &app.ui.recent) {
+    match screen::start(ui, &BRAND, app.ui_is_dark(), &app.ui.recent) {
         Some(Pick::New) => drop(app.run("file.new", json!({}))),
         Some(Pick::Open) => page(app, "open"),
         Some(Pick::Settings) => page(app, "options"),

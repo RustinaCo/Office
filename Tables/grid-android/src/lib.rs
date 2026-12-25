@@ -16,6 +16,8 @@ mod bridge;
 #[cfg(target_os = "android")]
 mod fonts;
 #[cfg(target_os = "android")]
+#[path = "../../../shared/ime_text.rs"]
+mod ime_text;
 mod insets;
 
 /// Global touch zoom for the phone UI, applied via `framework::install_headless`
@@ -35,6 +37,9 @@ static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 static SAF_MAP: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
 #[cfg(target_os = "android")]
 static OVERLAY: AtomicBool = AtomicBool::new(false);
+/// The keyboard is typing into a plain text field, not a cell.
+#[cfg(target_os = "android")]
+static FIELD: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "android")]
 static LAST_MIRROR_TEXT: Mutex<String> = Mutex::new(String::new());
 
@@ -354,6 +359,14 @@ impl eframe::App for GridAndroidApp {
                 }
             }
             inject_pending_events(raw);
+            if FIELD.load(Ordering::SeqCst) {
+                let mut sent = LAST_MIRROR_TEXT.lock().unwrap_or_else(|e| e.into_inner());
+                raw.events.extend(ime_text::events(
+                    &mut sent,
+                    &bridge::ime_poll(),
+                    bridge::ime_take_deletes(),
+                ));
+            }
         }
         self.0.before_input(ctx);
         self.0.raw_input_hook(ctx, raw);
@@ -394,9 +407,10 @@ impl eframe::App for GridAndroidApp {
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst));
+            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst) || FIELD.load(Ordering::SeqCst));
             gridcraft_ui_egui::set_ime_up(insets::current_all().4 > 0.0);
             self.poll_picker();
+            self.field_pump(&ctx, closed);
             self.ime_pump(closed);
             self.track_long_press(&ctx);
             let cur = (
@@ -431,6 +445,9 @@ impl eframe::App for GridAndroidApp {
         } else {
             self.0.ui(ui);
         }
+        // The overlay is the one way to the keyboard; what the grid just wrote makes winit raise it too.
+        #[cfg(target_os = "android")]
+        ctx.output_mut(|o| o.ime = None);
     }
 }
 
@@ -597,6 +614,25 @@ fn inject_pending_events(raw: &mut egui::RawInput) {
 /// insert cell references from Point mode or AutoSum).
 #[cfg(target_os = "android")]
 impl GridAndroidApp {
+    /// The keyboard for every text field but the cell editor: names, search, dialogs.
+    fn field_pump(&mut self, ctx: &egui::Context, closed: bool) {
+        static CLOSED: AtomicBool = AtomicBool::new(false);
+        let typing = self.0.editor.is_none() && ctx.text_edit_focused();
+        let open = FIELD.load(Ordering::SeqCst);
+        if !typing || ctx.input(|i| i.pointer.any_click()) {
+            CLOSED.store(false, Ordering::SeqCst);
+        }
+        if open && (closed || !typing || bridge::ime_take_done()) {
+            CLOSED.store(typing, Ordering::SeqCst);
+            FIELD.store(false, Ordering::SeqCst);
+            bridge::ime_hide();
+        } else if !open && typing && !CLOSED.load(Ordering::SeqCst) {
+            LAST_MIRROR_TEXT.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            FIELD.store(true, Ordering::SeqCst);
+            bridge::ime_focus("");
+        }
+    }
+
     fn ime_pump(&mut self, closed: bool) {
         let editing = self.0.editor.is_some();
         if editing && !OVERLAY.load(Ordering::SeqCst) {
@@ -627,6 +663,20 @@ impl GridAndroidApp {
         }
         let overlay = bridge::ime_poll();
         let mut last = LAST_MIRROR_TEXT.lock().unwrap_or_else(|e| e.into_inner());
+        // Enter commits and goes on to the cell below, keyboard up, as in Excel. The next cell
+        // opens on what it holds: an empty draft would wipe it when the user just moves on.
+        if overlay.matches('\n').count() > last.matches('\n').count() {
+            if let Some(ed) = self.0.editor.as_mut() {
+                ed.text = overlay.trim_end_matches('\n').to_string();
+            }
+            if self.0.commit_edit(1, 0, false, false) {
+                self.0.begin_edit(None, false);
+            }
+            let text = self.0.editor.as_ref().map(|ed| ed.text.clone()).unwrap_or_default();
+            bridge::ime_set_text(&text);
+            *last = text;
+            return;
+        }
         if let Some(ed) = self.0.editor.as_mut() {
             if overlay != *last {
                 // User typed/edited in Android IME.

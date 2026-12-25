@@ -28,6 +28,8 @@ mod bridge;
 #[cfg(target_os = "android")]
 mod fonts;
 #[cfg(target_os = "android")]
+#[path = "../../../shared/ime_text.rs"]
+mod ime_text;
 mod insets;
 
 /// The phone's touch interface size: 135 % of display scale so touch controls match the sibling apps.
@@ -469,7 +471,6 @@ impl WordAndroidApp {
             let tablet = insets::is_tablet();
             if first_run {
                 st.update(|prefs| {
-                    prefs.dark_page = true;
                     // Expanded by default: a collapsed ribbon hides every tool, and on a phone
                     // there is no obvious way back to it.
                     prefs.ribbon_collapsed = false;
@@ -546,9 +547,18 @@ impl WordAndroidApp {
             ..Services::default()
         };
 
-        let app = WordApp::new(session, services)
+        #[allow(unused_mut)]
+        let mut app = WordApp::new(session, services)
             .with_host(host)
             .with_settings(settings.clone());
+        // A phone shows the page as wide as the screen, without the rulers' share of it.
+        #[cfg(target_os = "android")]
+        if !insets::is_tablet() {
+            let _ = app.run("view.pageWidth", serde_json::json!({}));
+            if first_run {
+                let _ = app.run("view.ruler", serde_json::json!({"value": false}));
+            }
+        }
 
         Self {
             app,
@@ -636,6 +646,8 @@ impl eframe::App for WordAndroidApp {
             let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst));
             self.ime_poll_overlay(&ctx, closed);
             self.track_long_press(&ctx);
+            // The overlay is the one way to the keyboard; left in place, this makes winit raise it too.
+            ctx.output_mut(|o| o.ime = None);
         }
     }
 }
@@ -929,35 +941,8 @@ fn drain_ime_queue(raw: &mut egui::RawInput) {
 #[cfg(target_os = "android")]
 fn commit_diff(raw: &mut egui::RawInput, overlay: &str) {
     let mut sent = IME_TEXT.lock().unwrap_or_else(|e| e.into_inner());
-    if *sent == overlay {
-        return;
-    }
-    let common = sent
-        .chars()
-        .zip(overlay.chars())
-        .take_while(|(a, b)| a == b)
-        .count();
-    let backspaces = sent.chars().count().saturating_sub(common);
-    let suffix_byte = overlay
-        .char_indices()
-        .nth(common)
-        .map(|(i, _)| i)
-        .unwrap_or(overlay.len());
-    let suffix = &overlay[suffix_byte..];
-    for _ in 0..backspaces {
-        raw.events.push(egui::Event::Key {
-            key: egui::Key::Backspace,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::default(),
-        });
-    }
-    if !suffix.is_empty() {
-        raw.events
-            .push(egui::Event::Ime(egui::ImeEvent::Commit(suffix.to_string())));
-    }
-    *sent = overlay.to_string();
+    raw.events
+        .extend(ime_text::events(&mut sent, overlay, bridge::ime_take_deletes()));
 }
 
 #[cfg(target_os = "android")]

@@ -43,13 +43,60 @@ public class AndroidBridge {
     private static boolean done = false;
     private static boolean programmaticUpdate = false;
 
+    /** Backspaces pressed with nothing left in the box: they delete text only the app holds. */
+    private static int deletes = 0;
+
+    public static synchronized int imeTakeDeletes() {
+        int n = deletes;
+        deletes = 0;
+        return n;
+    }
+
+    private static synchronized void addDeletes(int n) { deletes += n; }
+
+    /** The hidden box the keyboard types into, reporting what a plain EditText keeps to itself. */
+    private static final class ImeEdit extends EditText {
+        ImeEdit(Context context) { super(context); }
+
+        @Override
+        public android.view.inputmethod.InputConnection onCreateInputConnection(EditorInfo info) {
+            android.view.inputmethod.InputConnection base = super.onCreateInputConnection(info);
+            if (base == null) return null;
+            return new android.view.inputmethod.InputConnectionWrapper(base, true) {
+                @Override
+                public boolean deleteSurroundingText(int before, int after) {
+                    if (before > 0 && length() == 0) addDeletes(before);
+                    return super.deleteSurroundingText(before, after);
+                }
+
+                @Override
+                public boolean sendKeyEvent(android.view.KeyEvent e) {
+                    if (e.getAction() == android.view.KeyEvent.ACTION_DOWN
+                            && e.getKeyCode() == android.view.KeyEvent.KEYCODE_DEL && length() == 0) {
+                        addDeletes(1);
+                    }
+                    return super.sendKeyEvent(e);
+                }
+            };
+        }
+
+        /** Back reaches the box only here while the keyboard is up; it closes the keyboard. */
+        @Override
+        public boolean onKeyPreIme(int code, android.view.KeyEvent e) {
+            if (code == android.view.KeyEvent.KEYCODE_BACK && e.getAction() == android.view.KeyEvent.ACTION_UP) {
+                done = true;
+            }
+            return super.onKeyPreIme(code, e);
+        }
+    }
+
     // ---- lifecycle -------------------------------------------------------
 
     public static void ensure(Activity act) {
         activity = act;
         act.runOnUiThread(() -> {
             if (edit != null) return;
-            edit = new EditText(act);
+            edit = new ImeEdit(act);
             edit.setLayoutParams(new FrameLayout.LayoutParams(120, 120));
             edit.setAlpha(0.0f);
             edit.setCursorVisible(false);
@@ -85,6 +132,7 @@ public class AndroidBridge {
     public static void imeFocus(String text) {
         if (activity == null || edit == null) return;
         done = false;
+        imeTakeDeletes();
         final String seed = text == null ? "" : text;
         activity.runOnUiThread(() -> {
             programmaticUpdate = true;

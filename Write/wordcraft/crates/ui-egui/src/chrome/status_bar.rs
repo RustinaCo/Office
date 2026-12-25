@@ -353,7 +353,7 @@ pub(crate) fn show_rail(ui: &mut Ui, _cx: &mut craft::ui::contract::BodyCx<'_>, 
                     }
                 }
                 if !reading {
-                    let zbtn = Button::new(format!("{percent}%")).variant(Variant::GHOST).show(ui);
+                    let zbtn = Button::new(format!("{percent}")).variant(Variant::GHOST).tooltip(tl!("Zoom").to_string()).show(ui);
                     if zbtn.clicked() {
                         let _ = app.run("ui.dialog", json!({"name": "zoom"}));
                     }

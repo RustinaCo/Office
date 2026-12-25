@@ -270,7 +270,7 @@ impl SheetApp {
             }
             if crate::is_landscape(ui) {
                 tabs::footer_rail(self, ui);
-            } else {
+            } else if !crate::is_ime_up() {
                 if self.ui.status_bar {
                     tabs::status_bar(self, ui);
                 }

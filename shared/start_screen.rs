@@ -121,15 +121,17 @@ fn card(ui: &mut Ui, look: &Look, tint: Color32, size: egui::Vec2, title: &str, 
     let held = resp.is_pointer_button_down_on();
     p.rect_filled(r, 14.0, if held { look.line } else { look.card });
     p.rect_stroke(r, 14.0, Stroke::new(1.0, look.line), egui::StrokeKind::Inside);
-    let tile = Rect::from_center_size(pos2(r.left() + 32.0, r.center().y), vec2(36.0, 36.0));
+    let small = size.x < 170.0;
+    let (hint, side) = if small { ("", 30.0) } else { (hint, 36.0) };
+    let tile = Rect::from_center_size(pos2(r.left() + side / 2.0 + if small { 10.0 } else { 14.0 }, r.center().y), vec2(side, side));
     p.rect_filled(tile, 10.0, tint);
-    glyph(p, tile.shrink(10.0), Color32::WHITE);
+    glyph(p, tile.shrink(side * 0.28), Color32::WHITE);
     let line = |text: &str, size: f32, color: Color32| {
         let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font(size), color);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(r.right() - 12.0 - tile.right() - 12.0);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(r.right() - 6.0 - tile.right() - 10.0);
         p.layout_job(job)
     };
-    let (x, mid) = (tile.right() + 12.0, r.center().y);
+    let (x, mid) = (tile.right() + 10.0, r.center().y);
     let title = line(title, 15.0, look.text);
     if hint.is_empty() {
         p.galley(pos2(x, mid - title.size().y / 2.0), title, look.text);
