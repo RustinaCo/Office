@@ -48,8 +48,6 @@ static LIB_DIR: OnceLock<PathBuf> = OnceLock::new();
 static CTX_WAKE: OnceLock<egui::Context> = OnceLock::new();
 #[cfg(target_os = "android")]
 static INTAKE_SENDER: OnceLock<IntakeSender> = OnceLock::new();
-#[cfg(target_os = "android")]
-static EARLY_SHARES: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
 
 /// The IME overlay is focused for the document.
 #[cfg(target_os = "android")]
@@ -149,6 +147,22 @@ fn settings_dir() -> Option<PathBuf> {
 #[cfg(not(target_os = "android"))]
 fn settings_dir() -> Option<PathBuf> {
     None
+}
+
+/// The app's own copy of a file the phone handed over; every save of it goes on to `uri`.
+#[cfg(target_os = "android")]
+fn stage(name: &str, uri: Option<String>, bytes: &[u8]) -> Option<PathBuf> {
+    let dir = LIB_DIR.get()?;
+    let _ = std::fs::create_dir_all(dir);
+    let p = Path::new(name);
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("docx");
+    let stem = p.file_stem().and_then(|s| s.to_str()).map(sanitize_stem).filter(|s| !s.is_empty());
+    let library = unique_path(dir, stem.as_deref().unwrap_or("Document"), ext);
+    std::fs::write(&library, bytes).ok()?;
+    if let Some(uri) = uri {
+        remember_mirror(&library, uri);
+    }
+    Some(library)
 }
 
 enum ActivePick {
@@ -513,19 +527,6 @@ impl WordAndroidApp {
         #[cfg(target_os = "android")]
         {
             let _ = INTAKE_SENDER.set(sender.clone());
-            let mut shares = EARLY_SHARES.lock().unwrap_or_else(|e| e.into_inner());
-            if !shares.is_empty() {
-                let dropped: Vec<DroppedFile> = shares
-                    .drain(..)
-                    .map(|(name, bytes)| DroppedFile {
-                        path: None,
-                        name,
-                        bytes: Some(Arc::from(bytes)),
-                        handle: None,
-                    })
-                    .collect();
-                sender.dropped(dropped);
-            }
         }
 
         let region = wordcraft_ui_egui::i18n::system_region();
@@ -585,10 +586,10 @@ impl eframe::App for WordAndroidApp {
         #[cfg(target_os = "android")]
         {
             self.poll_picker();
-            if let Some((name, _uri, bytes)) = bridge::inbound_share() {
+            if let Some((name, uri, bytes)) = bridge::inbound_share() {
                 wordcraft_ui_egui::start::dismiss();
                 self.intake_sender.dropped(vec![DroppedFile {
-                    path: None,
+                    path: stage(&name, uri, &bytes),
                     name,
                     bytes: Some(Arc::from(bytes)),
                     handle: None,
@@ -790,25 +791,7 @@ impl WordAndroidApp {
             return;
         }
         if let Some((name, saf_uri, bytes)) = bridge::take_open() {
-            let mut staged_path: Option<PathBuf> = None;
-            if let Some(dir) = LIB_DIR.get() {
-                let _ = std::fs::create_dir_all(dir);
-                let p = Path::new(&name);
-                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("docx");
-                let stem = p
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .map(sanitize_stem)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "Document".into());
-                let library = unique_path(dir, &stem, ext);
-                if std::fs::write(&library, &bytes).is_ok() {
-                    if let Some(uri) = saf_uri {
-                        remember_mirror(&library, uri);
-                    }
-                    staged_path = Some(library);
-                }
-            }
+            let staged_path = stage(&name, saf_uri, &bytes);
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(ActivePick::Open(id)) = st.active.take() {
                 st.pending_order.retain(|(pid, _)| *pid != id);
@@ -986,13 +969,6 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if let Some(dir) = lib {
         std::fs::create_dir_all(&dir).ok();
         LIB_DIR.set(dir).ok();
-    }
-    if let Some((name, _uri, bytes)) = bridge::inbound_share() {
-        wordcraft_ui_egui::start::dismiss();
-        EARLY_SHARES
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push((name, bytes));
     }
     let options = eframe::NativeOptions {
         android_app: Some(app),

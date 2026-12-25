@@ -935,29 +935,6 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::fs::create_dir_all(&dir).ok();
         LIB_DIR.set(dir).ok();
     }
-    if let Some((name, saf_uri, bytes)) = bridge::inbound_share() {
-        gridcraft_ui_egui::start::dismiss();
-        eprintln!("grid-android: inbound file {name} ({} bytes)", bytes.len());
-        if let Some(dir) = LIB_DIR.get() {
-            let stem = Path::new(&name)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .map(sanitize_stem)
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "Book1".to_string());
-            let ext = Path::new(&name)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("xlsx");
-            let library = unique_path(dir, &stem, ext);
-            if let Some(uri) = saf_uri
-                && std::fs::write(&library, &bytes).is_ok()
-            {
-                save_saf_mapping(&library, uri);
-            }
-        }
-        inbox().lock().map(|mut i| i.push((name, bytes))).ok();
-    }
     let options = eframe::NativeOptions {
         android_app: Some(app),
         // wgpu by default; RUSTINA_GLES=1 or `setprop debug.rustina.gles 1` forces GLES for

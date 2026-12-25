@@ -4,6 +4,9 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+/// The apps' own version, not the upstream engine's; scripts/build-release.sh checks it against the APKs'.
+pub const VERSION: &str = "2.0.0";
+
 /// `s` with `new` in place of `old`, and a phone not called a computer; the licence and credit lines keep the authors' own name.
 pub fn rebranded<'a>(s: &'a str, old: &str, new: &str) -> &'a str {
     let named_here = s.contains(old) || s.contains("this computer");

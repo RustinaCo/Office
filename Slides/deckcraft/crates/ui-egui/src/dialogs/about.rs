@@ -8,7 +8,7 @@ use crate::SlideApp;
 /// Product information shared by every opening of About.
 fn about_info(show_community: bool) -> AboutInfo {
     let app_name = if cfg!(target_os = "android") { "Rustina Slides" } else { crate::flavor::app_name() };
-    let version = if cfg!(target_os = "android") { env!("CARGO_PKG_VERSION") } else { &build_version() };
+    let version = if cfg!(target_os = "android") { crate::rebrand::VERSION } else { &build_version() };
     let info = AboutInfo::new(
         app_name,
         format!(

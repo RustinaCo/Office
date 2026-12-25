@@ -53,3 +53,8 @@ Fetched as static TTF subsets via Fontsource CDN
 (`https://cdn.jsdelivr.net/fontsource/fonts/<family>@latest/<subset>-<weight>-normal.ttf`);
 the Persian families above are complete files, from the projects' own
 distributions (raw.githubusercontent.com / cdn.jsdelivr.net).
+
+## Inter
+
+The default theme's font, by The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1. The files
+and the licence text (`OFL-Inter.txt`) are in `../Write/wordcraft/assets/fonts/`.

@@ -616,15 +616,17 @@ fn age(lang: Language, seconds: f64) -> String {
 fn action_row(ui: &mut Ui, icon: Icon, title: &str, detail: &str) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let width = ui.available_width().min(CONTENT_W);
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 56.0), Sense::click());
+    // On a phone the detail takes a second line, and the row grows with it.
+    let detail = ui.painter().layout(detail.to_string(), theme::ui_font(12.0), t.text_dim, width - 60.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 40.0 + detail.size().y.max(16.0)), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 4.0, t.hover);
     }
     icons::paint(p, Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), vec2(24.0, 24.0)), icon, t.text);
-    p.text(pos2(rect.left() + 52.0, rect.center().y - 9.0), Align2::LEFT_CENTER, title, theme::ui_bold(13.5), t.text);
-    p.text(pos2(rect.left() + 52.0, rect.center().y + 10.0), Align2::LEFT_CENTER, detail, theme::ui_font(12.0), t.text_dim);
+    p.text(pos2(rect.left() + 52.0, rect.top() + 19.0), Align2::LEFT_CENTER, title, theme::ui_bold(13.5), t.text);
+    p.galley(pos2(rect.left() + 52.0, rect.top() + 30.0), detail, t.text_dim);
     resp
 }
 
@@ -919,7 +921,7 @@ fn account(app: &mut SheetApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     let lang = app.ui.language;
     section(ui, lang, "Product Information");
-    ui.label(RichText::new(crate::channel::name()).font(theme::ui_bold(16.0)).color(t.text));
+    ui.label(RichText::new(crate::rebrand::rebranded(crate::channel::name(), "GridCraft", "Rustina Tables")).font(theme::ui_bold(16.0)).color(t.text));
     ui.add_space(8.0);
     egui::Grid::new("backstage_account").num_columns(2).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
         for (label, value) in

@@ -20,6 +20,7 @@ export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-$(ls -d "$ANDROID_HOME"/ndk/* | sor
 BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
 
 VERSION="$(grep -m1 '^version' Slides/deck-android/Cargo.toml | cut -d'"' -f2)"
+grep -q "VERSION: &str = \"$VERSION\"" shared/rebrand.rs || { echo "shared/rebrand.rs has another version than $VERSION" >&2; exit 1; }
 TARGETS="${TARGETS:-aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android universal}"
 mkdir -p dist
 
@@ -36,7 +37,7 @@ build() { # dir apkname outname
     ( cd "$dir" && if [ "$t" = universal ]; then cargo apk2 build --release --lib; else cargo apk2 build --release --lib --target "$t"; fi )
     local built="$dir/target/release/apk/$apk"
     # One password for store and key; passing --key-pass too makes apksigner read twice.
-    "$BT/apksigner" sign --ks "$KS" --ks-pass "file:$KS_PASS_FILE" \
+    "$BT/apksigner" sign --v4-signing-enabled false --ks "$KS" --ks-pass "file:$KS_PASS_FILE" \
       --out "dist/$out-$VERSION-$suffix.apk" "$built"
     "$BT/apksigner" verify "dist/$out-$VERSION-$suffix.apk"
   done

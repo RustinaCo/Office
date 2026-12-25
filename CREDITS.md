@@ -52,6 +52,8 @@ IranNastaliq) is bundled: users who own one add it themselves with **Add Font…
 - **Rust**, **egui/eframe/winit**, **vello**, **krilla** and the rest of the crates in `Cargo.toml`
   — the Rust ecosystem, by its many authors.
 - The **Craft libraries** (`craft-ui`, `craft-fonts`, `craftrules`), by the same team.
+  `Slides/vendor/craft-menu` is a copy of their menu crate, changed here so that menus scroll by touch;
+  its licence is unchanged.
 - The screenshots in each app folder are of these apps themselves; the desktop screenshot is from
   the upstream project's own documentation.
 

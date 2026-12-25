@@ -88,6 +88,9 @@ pub fn version_for(channel: Channel, configured: Option<&'static str>) -> &'stat
 }
 
 pub fn version() -> &'static str {
+    if cfg!(target_os = "android") {
+        return crate::rebrand::VERSION;
+    }
     version_for(current(), VERSION.get().copied())
 }
 

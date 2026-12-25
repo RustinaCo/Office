@@ -93,7 +93,7 @@ fn about_text(identity: crate::os_window::LaunchIdentity, commit: Option<&str>) 
                 tl!("WordCraft").to_string(),
                 tl!("A free, open-source word processor written from scratch in Rust.\nPart of the Crafting Apps from the ArtCraft team.")
                     .to_string(),
-                version.to_string(),
+                if cfg!(target_os = "android") { crate::rebrand::VERSION.to_string() } else { version.to_string() },
             )
         }
     }
