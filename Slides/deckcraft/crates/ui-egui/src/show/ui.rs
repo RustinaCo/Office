@@ -135,11 +135,12 @@ fn canvas_pass(app: &mut SlideApp, ui: &mut Ui, bcx: &mut BodyCx<'_>, show: &mut
     // A zoomed slide stays over the fitted picture, as production's zoom window stays on the slide.
     let target = ViewTarget::new(p.zoom.size).fit(ViewFit::EdgeToEdge).scroll(ScrollBounds::Fitted);
     let room = bars::slide_room(p.room, show.reading);
+    let touch_ui = cfg!(target_os = "android") || crate::is_touch_ui();
     let mut navigation = NavigationOptions::default();
     navigation.wheel = WheelScheme::Document;
-    navigation.pinch_zooms = false;
+    navigation.pinch_zooms = touch_ui;
     navigation.trackpad_rotate = false;
-    navigation.touch_gestures = false;
+    navigation.touch_gestures = touch_ui;
     if show.reading {
         bars::show(ui, show, p.doc, p.room, p.now);
     }

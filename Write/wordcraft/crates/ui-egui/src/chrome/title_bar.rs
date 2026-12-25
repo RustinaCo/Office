@@ -43,7 +43,7 @@ pub(crate) fn show(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut WordApp) {
             .action(tl!("Rename Document").to_string())
     } else {
         // No document open (#1129): the app's name alone.
-        Title::new("WordCraft")
+        Title::new(if cfg!(target_os = "android") { "Rustina Write" } else { "WordCraft" })
     };
     // The controls at the end give way in a narrow window (#5886): the step that fits the room the leading controls
     // left in the last pass.
@@ -111,7 +111,8 @@ fn autosave(app: &mut WordApp, ui: &mut Ui) -> egui::Rect {
     // The small switch, as the old title bar drew it.
     // The label is muted while AutoSave is off (#7681); craft keeps the full ink where muted would fall below text contrast.
     let ink = if on { AfterInk::Normal } else { AfterInk::Muted };
-    let label = if crate::is_mobile_narrow(ui) { String::new() } else { tl!("AutoSave").to_string() };
+    let narrow = crate::is_mobile_narrow(ui);
+    let label = if narrow { String::new() } else { tl!("AutoSave").to_string() };
     let out = with_env(
         ui,
         |o| {
@@ -327,7 +328,7 @@ pub(crate) fn show_rail(ui: &mut Ui, _cx: &mut craft::ui::contract::BodyCx<'_>, 
         .show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(4.0);
-                let home = IconButton::command(IconId::new("file.home"), CommandRef::with_params("ui.backstage", json!({"value": true, "page": "home"})))
+                let home = IconButton::command(IconId::new("railHome"), CommandRef::with_params("ui.backstage", json!({"value": true, "page": "home"})))
                     .label(tl!("Home").to_string())
                     .glyphs(GlyphRole::Tool)
                     .show(ui);

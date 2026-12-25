@@ -6,9 +6,9 @@
 
 [← Rustina Office](../README.md) · [English](README.md) · [فارسی](#فارسی)
 
-![Platform: Android 10+](https://img.shields.io/badge/Android-10%2B%20(arm64)-3ddc84?style=flat-square&logo=android&logoColor=white)
+![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%7C%20v7a%20%7C%20x86__64%20%7C%20x86%20%7C%20Universal)-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
-![Status: alpha](https://img.shields.io/badge/status-alpha-f26b1d?style=flat-square)
+![Status: beta](https://img.shields.io/badge/status-beta-3b82f6?style=flat-square)
 
 </div>
 
@@ -16,26 +16,20 @@
 
 Rustina Slides is the presentation app of the [Rustina Office](../README.md) suite: a native
 Android app with the desktop ribbon, the desktop dialogs and every desktop option, laid out for a
-touch screen. It opens and saves PowerPoint `.pptx` files and presents them full screen.
+touch screen (and switching automatically to desktop layout on 8+ inch tablets). It opens and saves
+PowerPoint `.pptx` files and presents them full screen with pinch-zoom and swipe gestures.
 
-> The Android app is *Rustina Slides*, package `net.craftsuite.deckcraft`; the source is
-> `deckcraft/` and its Android shell `deck-android/`. It is in alpha: the deck features below are all there, but expect rough edges — please report them.
+> The Android app is *Rustina Slides*, package `com.rustina.office.slides`; the source is
+> `deckcraft/` and its Android shell `deck-android/`.
 
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/file-page.png" width="200"><br><sub>The File page</sub></td>
-    <td align="center"><img src="screenshots/slide.png" width="200"><br><sub>Editing a slide</sub></td>
-    <td align="center"><img src="screenshots/presenting.png" width="200"><br><sub>Slide show</sub></td>
-    <td align="center"><img src="screenshots/about.png" width="200"><br><sub>About</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="screenshots/new-deck.png" width="240" alt="Rustina Slides — New presentation gallery"><br>
+  <sub>Template &amp; Theme Gallery</sub>
+</p>
 
-The **New presentation** gallery is shown in the [Rustina Office README](../README.md).
+**Bug reports & feedback** — hit a bug? [Open an issue](https://github.com/RustinaCo/Office/issues) with what you did, your phone model and your Android version, and it gets fixed quickly.
 
-**First release** — hit a bug? [Open an issue](https://github.com/RustinaCo/Office/issues) with what you did, your phone model and your Android version, and it gets fixed quickly.
-
-**Download:** [`apk/Rustina-Slides-1.0.2.apk`](https://github.com/RustinaCo/Office/raw/v1.0.3/apk/Rustina-Slides-1.0.2.apk) — Android 10 (API 29) or
-newer, arm64. Or build it yourself ([below](#building)).
+**Download (`v1.4.0`):** [Rustina Slides `arm64-v8a` *(Recommended)*](https://github.com/RustinaCo/Office/releases/download/v1.4.0/Rustina-Slides-arm64-v8a.apk) · [All Architectures (`v7a` / `Universal` / `x86_64` / `x86`)](https://github.com/RustinaCo/Office/releases/tag/v1.4.0) — Android 7.0 (API 24) through Android 15+. Or build it yourself ([below](#building)).
 
 ## What it does
 
@@ -99,10 +93,8 @@ font yourself and it stays in the font list.
 
 ## Notes worth knowing
 
-- **Android 10 (API 29) or newer, arm64.** The APK is signed for sideloading; there is no Play Store
-  version.
-- **Alpha.** Slide editing, presenting and the file format are solid; some of the deeper desktop
-  features are still being finished. Save early, save often (AutoSave and AutoRecover help).
+- **Android 7.0 (API 24) through Android 15+** — builds available for `arm64-v8a` (recommended), `armeabi-v7a`, `universal`, `x86_64`, and `x86`. Signed for sideloading; no Play Store or internet permissions required.
+- **Beta.** Slide editing, presenting with touch swipe & pinch-zoom, and `.pptx` round-tripping are ready to use; save early and report any edge cases.
 - **The app only sees the files you hand it** through Android's file picker — including cloud
   providers (Google Drive, OneDrive, Dropbox, Nextcloud, a NAS…), so a deck in your laptop's synced
   folder can be opened and presented from anywhere.
@@ -116,16 +108,16 @@ font yourself and it stays in the font list.
 
 ```bash
 cargo install cargo-apk
-rustup target add aarch64-linux-android
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 
 cd deck-android
 export ANDROID_HOME=$HOME/Android/Sdk
-export ANDROID_NDK_ROOT=$HOME/Android/Sdk/ndk/<version>
-cargo apk2 build --lib --release          # cargo-apk ≥ 0.10; older: cargo apk build
+export ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/<version>
+cargo apk2 build --lib --release --target aarch64-linux-android
 ```
 
-The APK lands in `deck-android/target/release/apk/`. Package `net.craftsuite.deckcraft`, label
-*Rustina Slides*, minSdk 29, targetSdk 35.
+The APK lands in `deck-android/target/release/apk/`. Package `com.rustina.office.slides`, label
+*Rustina Slides*, minSdk 24, targetSdk 35.
 
 - `deckcraft/` — the app (engine, PPTX I/O, renderer, textures, UI)
 - `deck-android/` — the Android shell
@@ -135,7 +127,7 @@ The APK lands in `deck-android/target/release/apk/`. Package `net.craftsuite.dec
 
 Rustina Slides is the [ArtCraft team](https://getartcraft.com/)'s open-source **DeckCraft** —
 engine, shape and theme code, PPTX support and 99% of everything above — with the Android shell, the
-phone work and the template gallery added here. Thank you, ArtCraft. MIT OR Apache-2.0; the licence
+phone/tablet UX and touch slideshow mode added here. Thank you, ArtCraft. MIT OR Apache-2.0; the licence
 texts are in `deckcraft/`, and [`../CREDITS.md`](../CREDITS.md) has the full story. Fonts are OFL,
 listed in `fonts/ATTRIBUTION.md`.
 
@@ -147,16 +139,15 @@ implementation, not affiliated with or endorsed by Microsoft.
 ## فارسی
 
 **Rustina Slides** برنامهٔ ارائهٔ اندرویدی مجموعهٔ رستینا آفیس است: همان ریبون و تنظیمات نسخهٔ
-کامپیوتری، چیده‌شده برای صفحهٔ لمسی.
+کامپیوتری، چیده‌شده برای صفحهٔ لمسی (و در تبلت‌های بالای ۸ اینچ با ظاهر کامل دسکتاپ).
 
-- `pptx` را باز و ذخیره می‌کند و `pdf` (اسلاید، صفحهٔ یادداشت، جزوه) و تصویر می‌سازد.
-- تم‌ها، چیدمان‌ها، ۱۵۰+ شکل، نمودار، جدول، تصویر، انتقال‌ها، انیمیشن‌ها و نمایش تمام‌صفحه.
-- روی گوشی با **File** باز می‌شود؛ **Back** اول کیبورد را می‌بندد و در صورت تغییر ذخیره‌نشده
-  **ذخیره / ذخیره نکن / لغو** می‌پرسد.
-- اولین آیکن فوتر پنل همهٔ اسلایدها را باز و بسته می‌کند (بدون دکمهٔ شناور روی اسلاید).
+- فایل‌های `pptx` و `deckcraft` را باز و ذخیره می‌کند (`ppt`/`ppsx`/`potx` هم پشتیبانی می‌شوند) و خروجی `pdf` (اسلاید، صفحهٔ یادداشت، جزوه) و تصویر (`png`/`jpg`) می‌سازد.
+- تم‌ها، چیدمان‌ها، ۱۵۰+ شکل، نمودار، جدول، تصویر، انتقال‌ها، انیمیشن‌ها و نمایش تمام‌صفحه با پشتیبانی از کشیدن انگشت (Swipe) و زوم دو انگشتی.
+- در گوشی به‌صورت عمودی پنل بندانگشتی اسلایدها به نوار جمع‌وجور پایین منتقل شده تا فضای ویرایش اسلاید بیشترین عرض را داشته باشد.
+- روی گوشی با **File** باز می‌شود؛ **Back** اول کیبورد را می‌بندد و در صورت تغییر ذخیره‌نشده **ذخیره / ذخیره نکن / لغو** می‌پرسد.
 - قالب‌های آماده، طرح‌های اورجینال و متفاوت‌اند؛ هیچ قالب یا آیکن مایکروسافتی کپی نشده است.
 - **ذخیرهٔ خودکار** پس از اولین ذخیره کار می‌کند و ۲۲ فونت فارسی/عربی همراه برنامه است.
-- اندروید ۱۰ یا بالاتر، arm64.
+- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در ۵ نسخهٔ مختلف (`arm64-v8a` پیشنهادی).
 
 با تشکر از **تیم ArtCraft** سازندگان متن‌باز DeckCraft. مجوز MIT.
 

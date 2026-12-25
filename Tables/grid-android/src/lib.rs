@@ -1,26 +1,8 @@
-//! GridCraft on Android: the same engine (`gridcraft-engine`) and the same egui
-//! frontend (`gridcraft-ui-egui`) as the desktop app, driven by eframe's Android
-//! (NativeActivity) backend.
-//!
-//! Platform services follow the `apps/wordcraft-web` pattern without touching
-//! the engine:
-//! - open: `open_async` raises the system file manager (SAF); the picked file
-//!   is staged as a library copy and opened normally (recent/dirty/autosave
-//!   all work).
-//! - save: `pick_save` returns a library path at once (dialogs complete
-//!   instantly); the picked user location is fulfilled when its URI arrives.
-//!   The system picker shows the name prefilled and editable.
-//! - export/download: staged in the library, then the user picks the
-//!   destination in the system picker.
-//! - clipboard: text put/get over JNI (copies publish plain text; HTML paste
-//!   is not wired: plain text only).
-//! - typing: a transparent Android `EditText` overlay (real keyboard with
-//!   suggestions) mirrors its text into the cell editor every frame.
-//! - dark canvas like modern Office (display-only: Auto text shows white,
-//!   explicit colors and all exports stay exactly as authored).
-//! No runtime permissions are needed for any of this (app-specific storage +
-//! SAF grants + clipboard + IME are all permission-free).
+//! Rustina Tables on Android: `gridcraft-engine` + `gridcraft-ui-egui`
+//! running on eframe's NativeActivity backend with Android touch, IME,
+//! safe-area/keyboard insets, and Storage Access Framework (SAF) support.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(target_os = "android")]
@@ -36,67 +18,115 @@ mod fonts;
 #[cfg(target_os = "android")]
 mod insets;
 
-/// Global touch zoom for the phone UI, as the app's "Interface size"
-/// preference (percent; the app clamps 75..=200 and enforces it every frame).
-/// Everything (fonts, buttons, grid) grows together, but nothing moves and
-/// nothing is removed — desktop muscle memory stays valid.
+/// Global touch zoom for the phone UI, applied via `framework::install_headless`
+/// + `SheetApp::before_input`.
 #[cfg(target_os = "android")]
 const TOUCH_INTERFACE_SCALE: u16 = 135;
 #[cfg(target_os = "android")]
-const TOUCH_ZOOM: f32 = TOUCH_INTERFACE_SCALE as f32 / 100.0;
+const TABLET_INTERFACE_SCALE: u16 = 105;
 
-/// Workbook files picked asynchronously (kept for API symmetry).
 #[cfg(target_os = "android")]
 static INBOX: OnceLock<Inbox> = OnceLock::new();
-/// App library dir (`.../Android/data/<pkg>/files/workbooks`), permission-free.
 #[cfg(target_os = "android")]
 static LIB_DIR: OnceLock<PathBuf> = OnceLock::new();
-/// A SAF (system file manager) save/export waiting for its destination URI.
 #[cfg(target_os = "android")]
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
-/// The IME overlay currently owns the cell editor.
+#[cfg(target_os = "android")]
+static SAF_MAP: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
 #[cfg(target_os = "android")]
 static OVERLAY: AtomicBool = AtomicBool::new(false);
-/// Long-press-to-select-word tracking: (touch id, press pos in points, start).
-/// A held press becomes a synthetic double-click, which is exactly what the
-/// editor's own machinery turns into a word selection — no new UI, no new
-/// selection code paths.
 #[cfg(target_os = "android")]
-static LONG_PRESS: Mutex<Option<(egui::TouchId, egui::Pos2, std::time::Instant)>> =
+static LAST_MIRROR_TEXT: Mutex<String> = Mutex::new(String::new());
+
+#[cfg(target_os = "android")]
+#[derive(Clone, Copy)]
+enum LongPressKind {
+    WordSelect,
+    ContextMenu,
+}
+
+#[cfg(target_os = "android")]
+static LONG_PRESS: Mutex<Option<(egui::TouchId, egui::Pos2, std::time::Instant, LongPressKind)>> =
     Mutex::new(None);
-/// A synthetic double-click to inject on the next `raw_input_hook`.
 #[cfg(target_os = "android")]
-static DOUBLE_CLICK: Mutex<Option<egui::Pos2>> = Mutex::new(None);
-/// Long-press dwell + drift allowance.
+static PENDING_SYNTHETIC: Mutex<Option<(egui::Pos2, LongPressKind)>> = Mutex::new(None);
 #[cfg(target_os = "android")]
-const LONG_PRESS_MS: u128 = 550;
+const LONG_PRESS_MS: u128 = 500;
 #[cfg(target_os = "android")]
-const LONG_PRESS_SLOP: f32 = 12.0;
-/// Last applied system-bar theme + whether it was applied yet.
+const LONG_PRESS_SLOP: f32 = 14.0;
+
 #[cfg(target_os = "android")]
 static BARS_DARK: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "android")]
 static BARS_SET: AtomicBool = AtomicBool::new(false);
-/// Frame counter for the live inset re-query (startup runs before attach).
 #[cfg(target_os = "android")]
 static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-
-/// Last saved prefs snapshot (to write only on change).
 #[cfg(target_os = "android")]
 static LAST_SAVED: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 
-/// A user-visible file operation waiting on the system picker.
 #[cfg(target_os = "android")]
 enum Pending {
-    /// Library file to copy to the picked URI.
-    WriteUri { library: PathBuf },
-    /// Open picked: nothing to do until bytes arrive (handled inline).
+    /// Library file to copy to the picked URI (`record_saf = true` for Save/SaveAs).
+    WriteUri { library: PathBuf, record_saf: bool },
+    /// Open picked: handled once bytes arrive.
     Open,
 }
 
-/// Settings dir (`ui.json` + `prefs.json`, same layout as desktop):
-/// app-private internal storage, permission-free, survives restarts.
+#[cfg(target_os = "android")]
+fn saf_map() -> &'static Mutex<HashMap<PathBuf, String>> {
+    SAF_MAP.get_or_init(|| {
+        let mut map = HashMap::new();
+        if let Some(dir) = config_dir()
+            && let Ok(bytes) = std::fs::read(dir.join("saf_map.json"))
+            && let Ok(parsed) = serde_json::from_slice::<HashMap<String, String>>(&bytes)
+        {
+            for (k, v) in parsed {
+                map.insert(PathBuf::from(k), v);
+            }
+        }
+        Mutex::new(map)
+    })
+}
+
+#[cfg(target_os = "android")]
+fn save_saf_mapping(library: &Path, uri: String) {
+    let m = saf_map();
+    if let Ok(mut guard) = m.lock() {
+        guard.insert(library.to_path_buf(), uri);
+        if let Some(dir) = config_dir() {
+            std::fs::create_dir_all(&dir).ok();
+            let raw: HashMap<String, String> = guard
+                .iter()
+                .map(|(k, v)| (k.to_string_lossy().into_owned(), v.clone()))
+                .collect();
+            if let Ok(bytes) = serde_json::to_vec(&raw) {
+                let _ = std::fs::write(dir.join("saf_map.json"), bytes);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn saf_uri_for(library: &Path) -> Option<String> {
+    saf_map().lock().ok()?.get(library).cloned()
+}
+
+#[cfg(target_os = "android")]
+fn synced_mtimes() -> &'static Mutex<HashMap<PathBuf, std::time::SystemTime>> {
+    static MAP: OnceLock<Mutex<HashMap<PathBuf, std::time::SystemTime>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[cfg(target_os = "android")]
+fn record_mtime(path: &Path) {
+    if let Ok(meta) = std::fs::metadata(path)
+        && let Ok(t) = meta.modified()
+        && let Ok(mut g) = synced_mtimes().lock()
+    {
+        g.insert(path.to_path_buf(), t);
+    }
+}
+
 #[cfg(target_os = "android")]
 fn config_dir() -> Option<PathBuf> {
     if std::env::var_os("GRIDCRAFT_NO_PREFS").is_some() {
@@ -108,11 +138,9 @@ fn config_dir() -> Option<PathBuf> {
 #[cfg(target_os = "android")]
 fn load_prefs(app: &mut SheetApp) -> bool {
     let Some(dir) = config_dir() else { return false };
-    // Same lenient load as desktop: unknown fields are ignored by serde default.
     if let Ok(b) = std::fs::read(dir.join("ui.json"))
         && let Ok(ui) = serde_json::from_slice::<gridcraft_ui_egui::UiState>(&b)
     {
-
         let saved = serde_json::from_slice(&b)
             .ok()
             .and_then(|v| gridcraft_ui_egui::i18n::saved_language(&v));
@@ -156,7 +184,8 @@ fn inbox() -> Inbox {
 pub struct GridAndroidApp(SheetApp);
 
 impl GridAndroidApp {
-    pub fn new(_cc: &eframe::CreationContext) -> Self {
+    pub fn new(cc: &eframe::CreationContext) -> Self {
+        gridcraft_ui_egui::framework::install_headless(&cc.egui_ctx);
         let mut session = Session::new();
         session.new_workbook();
         #[cfg(target_os = "android")]
@@ -166,18 +195,15 @@ impl GridAndroidApp {
         let mut app = SheetApp::new(session, services);
         #[cfg(target_os = "android")]
         {
-            // Saved settings win (theme, interface size, ...); first run gets
-            // the phone interface size: the app's own "Interface size"
-            // preference owns the egui zoom factor (SheetApp::logic enforces
-            // it every frame), so driving the preference is the conflict-free
-            // way to scale the whole UI up for touch.
             if !load_prefs(&mut app) {
                 if insets::is_tablet() {
-                    app.ui.interface_scale = 105;
+                    app.ui.interface_scale = TABLET_INTERFACE_SCALE;
                     app.ui.ribbon_collapsed = false;
                 } else {
                     app.ui.interface_scale = TOUCH_INTERFACE_SCALE;
-                    app.ui.ribbon_collapsed = true;
+                    // Expanded by default: a collapsed ribbon hides every tool, and on a phone
+                    // there is no obvious way back to it.
+                    app.ui.ribbon_collapsed = false;
                 }
             }
         }
@@ -189,16 +215,10 @@ impl GridAndroidApp {
 fn android_services() -> Services {
     Services {
         inbox: Some(inbox()),
-        // System file manager (SAF): the open flow completes when the picked
-        // bytes arrive and are opened from the library copy.
         open_async: Some(Box::new(|| {
             *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending::Open);
             bridge::launch_open(OPEN_MIMES);
         })),
-        // Save/Save As/Export: the engine writes the library copy NOW (so the
-        // dialog completes instantly), and the picked user location is
-        // fulfilled when its URI arrives. The system picker shows the name
-        // prefilled and editable.
         pick_save: Some(Box::new(|suggested| android_pick_save(suggested))),
         download: Some(Box::new(|name, bytes| android_download(name, bytes))),
         copy_html: Some(Box::new(|_html: &str, text: &str| {
@@ -211,11 +231,8 @@ fn android_services() -> Services {
 }
 
 #[cfg(target_os = "android")]
-const OPEN_MIMES: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.spreadsheetml.macroenabled,application/vnd.ms-excel,text/csv,text/plain";
+const OPEN_MIMES: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet,text/csv,text/plain,application/zip,application/octet-stream";
 
-/// Provisional library save + system picker for the user-visible copy.
-/// Always returns a path (any extension the engine can write); the picker
-/// result only decides the second, user-facing write.
 #[cfg(target_os = "android")]
 fn android_pick_save(suggested: &str) -> Option<String> {
     let dir = LIB_DIR.get()?;
@@ -236,6 +253,7 @@ fn android_pick_save(suggested: &str) -> Option<String> {
     bridge::launch_create(mime_for_ext(&ext), &format!("{stem}.{ext}"));
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending::WriteUri {
         library: library.clone(),
+        record_saf: true,
     });
     Some(library.to_string_lossy().into_owned())
 }
@@ -255,7 +273,6 @@ fn sanitize_stem(s: &str) -> String {
         .to_string()
 }
 
-/// Staged export/download: library file first, user destination second.
 #[cfg(target_os = "android")]
 fn android_download(name: &str, bytes: &[u8]) {
     let Some(dir) = LIB_DIR.get() else { return };
@@ -277,7 +294,10 @@ fn android_download(name: &str, bytes: &[u8]) {
         return;
     }
     bridge::launch_create(mime_for_ext(&ext), &format!("{stem}.{ext}"));
-    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending::WriteUri { library });
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending::WriteUri {
+        library,
+        record_saf: false,
+    });
 }
 
 #[cfg(target_os = "android")]
@@ -299,7 +319,8 @@ fn mime_for_ext(ext: &str) -> &'static str {
         "csv" => "text/csv",
         "html" | "htm" => "text/html",
         "txt" | "tsv" => "text/plain",
-        "xlsx" | "xlsm" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "xlsm" => "application/vnd.ms-excel.sheet.macroEnabled.12",
         "xls" => "application/vnd.ms-excel",
         "ods" => "application/vnd.oasis.opendocument.spreadsheet",
         _ => "application/octet-stream",
@@ -307,19 +328,21 @@ fn mime_for_ext(ext: &str) -> &'static str {
 }
 
 impl eframe::App for GridAndroidApp {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.0.logic(ctx);
-        self.0.poll_printing(ctx);
-        if ctx.input(|input| input.viewport().close_requested()) && self.0.printing.busy() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-        }
-    }
-
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-        self.0.raw_input_hook(ctx, raw);
         #[cfg(target_os = "android")]
-        inject_double_click(raw);
-        // Files dropped on the window open as workbooks (desktop; no-op on Android).
+        {
+            // Translate Android Back button into Escape so open dialogs/Backstage/edits close naturally.
+            for ev in &mut raw.events {
+                if let egui::Event::Key { key, .. } = ev
+                    && *key == egui::Key::BrowserBack
+                {
+                    *key = egui::Key::Escape;
+                }
+            }
+            inject_pending_events(raw);
+        }
+        self.0.before_input(ctx);
+        self.0.raw_input_hook(ctx, raw);
         for f in std::mem::take(&mut raw.dropped_files) {
             if let Some(p) = f
                 .path()
@@ -332,85 +355,158 @@ impl eframe::App for GridAndroidApp {
         }
     }
 
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.0.logic(ctx);
+        self.0.poll_printing(ctx);
+        #[cfg(target_os = "android")]
+        {
+            self.poll_inbound();
+            self.sync_saf_on_save();
+        }
+        if ctx.input(|input| input.viewport().close_requested()) && self.0.printing.busy() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+        self.0.close_path(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.apply_mobile_chrome(&ctx, ui);
         #[cfg(target_os = "android")]
         {
-            // Solid system bars matching the *rendered* UI theme (the app has
-            // its own light/dark preference, independent of the OS setting),
-            // re-applied on change. White bars + dark icons in light mode and
-            // vice versa; the bars are never hidden.
             let dark = ui.style().visuals.dark_mode;
             if !BARS_SET.load(Ordering::SeqCst) || BARS_DARK.load(Ordering::SeqCst) != dark {
                 bridge::style_bars(dark);
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            // Live inset re-query: startup runs before the decor view is
-            // attached, so converge once the window is live (every 60 frames
-            // is plenty; the values only change on nav-mode/rotation change).
-            if FRAMES.fetch_add(1, Ordering::Relaxed) % 60 == 0
-                && let Some((top, bottom)) = bridge::system_insets()
+            // Poll the keyboard's inset often while it is up: at one read per 20 frames the app
+            // kept its space reserved after it closed, leaving a dead band at the bottom.
+            let was_ime = insets::current_all().4 > 0.0;
+            if FRAMES.fetch_add(1, Ordering::Relaxed) % if was_ime { 2 } else { 10 } == 0
+                && let Some((l, t, r, b, ime)) = bridge::system_insets()
             {
-                insets::refresh(top, bottom);
+                let changed = (insets::current_all().4 - ime).abs() > 0.5;
+                insets::refresh(l, t, r, b, ime);
+                if changed {
+                    ctx.request_repaint();
+                }
             }
             self.poll_picker();
             self.ime_pump();
             self.track_long_press(&ctx);
-            // Persist settings whenever they change (two tiny JSON writes;
-            // no time throttle: idle frames may never come, e.g. the user
-            // force-stops right after toggling the theme).
-                let cur = (serde_json::to_vec(&self.0.ui).ok(), serde_json::to_vec(&self.0.session.prefs).ok());
-                let changed = LAST_SAVED
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .as_ref()
-                    .is_none_or(|last| {
-                        let mut blob = Vec::new();
-                        if let Some(b) = &cur.0 {
-                            blob.extend_from_slice(b);
-                        }
-                        if let Some(b) = &cur.1 {
-                            blob.extend_from_slice(b);
-                        }
-                        *last != blob
-                    });
-                if changed {
-                    save_prefs(&self.0);
-                }
-            // Keep the keyboard up while editing: the first show can land
-            // before the view is served and get ignored.
-            static KB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            if OVERLAY.load(Ordering::SeqCst) && KB.fetch_add(1, Ordering::Relaxed) % 30 == 0 {
-                bridge::ime_show();
+            let cur = (
+                serde_json::to_vec(&self.0.ui).ok(),
+                serde_json::to_vec(&self.0.session.prefs).ok(),
+            );
+            let changed = LAST_SAVED
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .is_none_or(|last| {
+                    let mut blob = Vec::new();
+                    if let Some(b) = &cur.0 {
+                        blob.extend_from_slice(b);
+                    }
+                    if let Some(b) = &cur.1 {
+                        blob.extend_from_slice(b);
+                    }
+                    *last != blob
+                });
+            if changed {
+                save_prefs(&self.0);
             }
         }
-        self.0.ui(ui);
+        // `SheetApp::ui` already runs the framework dialogs once per frame (app.rs).
+        // `egui::Panel` only moves the parent's cursor, but the shell lays out from
+        // `ui.max_rect()`, so the app must be handed the safe rect explicitly.
+        let safe = self.safe_rect(ui);
+        if safe.width() > 1.0 && safe.height() > 1.0 {
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(safe));
+            self.0.ui(&mut inner);
+        } else {
+            self.0.ui(ui);
+        }
     }
 }
 
 #[cfg(target_os = "android")]
 impl GridAndroidApp {
-    /// Long-press with the cell editor open selects the word under the finger,
-    /// like Excel: track the press here (read-only over input events), inject
-    /// the double-click in `raw_input_hook` (next frame).
-    fn track_long_press(&self, ctx: &egui::Context) {
-        let editing = self.0.editor.is_some() && ctx.memory(|m| m.focused().is_some());
-        if !editing {
-            *LONG_PRESS.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    /// Poll for inbound VIEW / SEND files even when the activity receives a new intent.
+    fn poll_inbound(&mut self) {
+        if let Some((name, saf_uri, bytes)) = bridge::inbound_share() {
+            let Some(dir) = LIB_DIR.get() else { return };
+            std::fs::create_dir_all(dir).ok();
+            let stem = Path::new(&name)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(sanitize_stem)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Book1".to_string());
+            let ext = Path::new(&name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("xlsx");
+            let library = unique_path(dir, &stem, ext);
+            if std::fs::write(&library, &bytes).is_ok() {
+                if let Some(uri) = saf_uri {
+                    save_saf_mapping(&library, uri);
+                }
+                record_mtime(&library);
+                self.0.open_path(&library.to_string_lossy());
+            }
+        }
+    }
+
+    /// Whenever a workbook backed by a SAF URI has been written to its staging
+    /// file (via Save or AutoSave), push the updated bytes back to the SAF URI.
+    fn sync_saf_on_save(&mut self) {
+        let Some(doc) = self.0.session.active() else { return };
+        let Some(path_str) = doc.path.as_deref() else { return };
+        let path = PathBuf::from(path_str);
+        let Some(uri) = saf_uri_for(&path) else { return };
+        let Ok(meta) = std::fs::metadata(&path) else { return };
+        let Ok(mtime) = meta.modified() else { return };
+        let needs_sync = synced_mtimes()
+            .lock()
+            .ok()
+            .is_some_and(|g| g.get(&path) != Some(&mtime));
+        if !needs_sync {
             return;
         }
+        record_mtime(&path);
+        match std::fs::read(&path) {
+            Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
+                eprintln!("grid-android: synced {} back to SAF URI", path.display());
+            }
+            _ => {
+                self.0.message = Some((
+                    "Rustina Tables".into(),
+                    "Could not write changes back to the original file location. Use Save As to save a new copy.".into(),
+                ));
+            }
+        }
+    }
+
+    /// Long-press: when typing inside a cell editor -> selects word (double click);
+    /// when browsing cells/headers/objects/tabs -> opens context menu (secondary click).
+    fn track_long_press(&self, ctx: &egui::Context) {
+        let editing = self.0.editor.is_some() && ctx.memory(|m| m.focused().is_some());
+        let kind = if editing {
+            LongPressKind::WordSelect
+        } else {
+            LongPressKind::ContextMenu
+        };
         let mut tracked = LONG_PRESS.lock().unwrap_or_else(|e| e.into_inner());
         ctx.input(|i| {
             for e in &i.events {
                 if let egui::Event::Touch { id, phase, pos, .. } = e {
                     match phase {
                         egui::TouchPhase::Start => {
-                            *tracked = Some((*id, *pos, std::time::Instant::now()));
+                            *tracked = Some((*id, *pos, std::time::Instant::now(), kind));
                         }
                         egui::TouchPhase::Move => {
-                            if let Some((tid, start, _)) = tracked.as_ref()
+                            if let Some((tid, start, _, _)) = tracked.as_ref()
                                 && tid == id
                                 && start.distance(*pos) > LONG_PRESS_SLOP
                             {
@@ -424,21 +520,23 @@ impl GridAndroidApp {
                 }
             }
         });
-        if let Some((_, pos, t0)) = tracked.as_ref()
+        if let Some((_, pos, t0, k)) = tracked.as_ref()
             && t0.elapsed().as_millis() >= LONG_PRESS_MS
         {
-            *DOUBLE_CLICK.lock().unwrap_or_else(|e| e.into_inner()) = Some(*pos);
+            *PENDING_SYNTHETIC.lock().unwrap_or_else(|e| e.into_inner()) = Some((*pos, *k));
             *tracked = None;
+        } else if let Some((_, _, t0, _)) = tracked.as_ref() {
+            // A motionless finger emits no further touch events, so ask for the frame that will
+            // cross the long-press deadline; without it the press never fires.
+            let left = LONG_PRESS_MS.saturating_sub(t0.elapsed().as_millis());
+            ctx.request_repaint_after(std::time::Duration::from_millis(left as u64 + 8));
         }
     }
 }
 
-/// Inject the pending synthetic double-click (two press/release pairs at one
-/// position in a single pass reads as a double-click), which the editor turns
-/// into a word selection.
 #[cfg(target_os = "android")]
-fn inject_double_click(raw: &mut egui::RawInput) {
-    let Some(pos) = DOUBLE_CLICK
+fn inject_pending_events(raw: &mut egui::RawInput) {
+    let Some((pos, kind)) = PENDING_SYNTHETIC
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .take()
@@ -447,26 +545,43 @@ fn inject_double_click(raw: &mut egui::RawInput) {
     };
     use egui::{Event, Modifiers, PointerButton};
     raw.events.push(Event::PointerMoved(pos));
-    for _ in 0..2 {
-        raw.events.push(Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::default(),
-        });
-        raw.events.push(Event::PointerButton {
-            pos,
-            button: PointerButton::Primary,
-            pressed: false,
-            modifiers: Modifiers::default(),
-        });
+    match kind {
+        LongPressKind::WordSelect => {
+            for _ in 0..2 {
+                raw.events.push(Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::default(),
+                });
+                raw.events.push(Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::default(),
+                });
+            }
+        }
+        LongPressKind::ContextMenu => {
+            raw.events.push(Event::PointerButton {
+                pos,
+                button: PointerButton::Secondary,
+                pressed: true,
+                modifiers: Modifiers::default(),
+            });
+            raw.events.push(Event::PointerButton {
+                pos,
+                button: PointerButton::Secondary,
+                pressed: false,
+                modifiers: Modifiers::default(),
+            });
+        }
     }
 }
 
-/// Mirror the Android IME overlay into the cell/formula editor. The overlay
-/// (a real `EditText`) owns composing, suggestions and autocorrect; egui's
-/// widget stays focused and displays the mirrored text. One direction only
-/// (overlay -> editor), so there is no echo loop.
+/// Mirror the Android IME overlay into the cell/formula editor cleanly in both
+/// directions (overlay -> editor for typing, editor -> overlay when formulas
+/// insert cell references from Point mode or AutoSum).
 #[cfg(target_os = "android")]
 impl GridAndroidApp {
     fn ime_pump(&mut self) {
@@ -478,6 +593,7 @@ impl GridAndroidApp {
                 .as_ref()
                 .map(|ed| ed.text.clone())
                 .unwrap_or_default();
+            *LAST_MIRROR_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = seed.clone();
             bridge::ime_focus(&seed);
             OVERLAY.store(true, Ordering::SeqCst);
             return;
@@ -491,42 +607,50 @@ impl GridAndroidApp {
             return;
         }
         if bridge::ime_take_done() {
-            // Done on the keyboard commits like Enter in the formula bar.
             self.0.commit_edit(0, 0, false, false);
             bridge::ime_hide();
             OVERLAY.store(false, Ordering::SeqCst);
             return;
         }
         let overlay = bridge::ime_poll();
-        if let Some(ed) = self.0.editor.as_mut()
-            && ed.text != overlay
-        {
-            // Move the caret to the end only while the text grows (typing);
-            // a shrink/replacement (autocorrect, selection edit) keeps the
-            // touch-made caret/selection instead of collapsing it.
-            let grew = overlay.chars().count() >= ed.text.chars().count();
-            ed.text = overlay;
-            if grew {
-                ed.caret = ed.text.chars().count();
-                ed.sync_caret = true;
-                ed.caret_to_end = true;
+        let mut last = LAST_MIRROR_TEXT.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ed) = self.0.editor.as_mut() {
+            if overlay != *last {
+                // User typed/edited in Android IME.
+                let grew = overlay.chars().count() >= ed.text.chars().count();
+                ed.text = overlay.clone();
+                *last = overlay;
+                if grew {
+                    ed.caret = ed.text.chars().count();
+                    ed.sync_caret = true;
+                    ed.caret_to_end = true;
+                }
+            } else if ed.text != *last {
+                // Rust side modified ed.text (e.g., formula Point-mode cell tap / AutoSum).
+                *last = ed.text.clone();
+                bridge::ime_set_text(&ed.text);
             }
         }
     }
 }
 
-/// Fulfill system-picker round-trips: user cancellation, picked opens (saved
-/// as a library copy, then opened normally so recent/dirty/autosave work),
-/// and picked save destinations (library bytes copied out).
 #[cfg(target_os = "android")]
 impl GridAndroidApp {
     fn poll_picker(&mut self) {
         if bridge::take_cancelled() {
-            *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            eprintln!("grid-android: picker cancelled");
+            let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(Pending::WriteUri { library, record_saf: true }) = pending {
+                // User cancelled Save As: remove provisional path so workbook remains dirty/unnamed if unbacked.
+                let _ = std::fs::remove_file(&library);
+                if let Some(doc) = self.0.session.active_mut()
+                    && doc.path.as_deref() == Some(library.to_string_lossy().as_ref())
+                {
+                    doc.path = None;
+                }
+            }
             return;
         }
-        if let Some((name, bytes)) = bridge::take_open() {
+        if let Some((name, saf_uri, bytes)) = bridge::take_open() {
             *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
             let Some(dir) = LIB_DIR.get() else { return };
             std::fs::create_dir_all(dir).ok();
@@ -542,22 +666,38 @@ impl GridAndroidApp {
                 .unwrap_or("xlsx");
             let library = unique_path(dir, &stem, ext);
             match std::fs::write(&library, &bytes) {
-                Ok(()) => self.0.open_path(&library.to_string_lossy()),
-                Err(e) => eprintln!("grid-android: cannot stage picked file: {e}"),
+                Ok(()) => {
+                    if let Some(uri) = saf_uri {
+                        save_saf_mapping(&library, uri);
+                    }
+                    record_mtime(&library);
+                    self.0.open_path(&library.to_string_lossy());
+                }
+                Err(e) => {
+                    self.0.message = Some((
+                        "Rustina Tables".into(),
+                        format!("Could not open {name}: {e}"),
+                    ));
+                }
             }
             return;
         }
         if let Some(uri) = bridge::take_create_uri() {
             let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
-            if let Some(Pending::WriteUri { library }) = pending {
+            if let Some(Pending::WriteUri { library, record_saf }) = pending {
                 match std::fs::read(&library) {
                     Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
-                        eprintln!(
-                            "grid-android: wrote {} to picked location",
-                            library.display()
-                        )
+                        if record_saf {
+                            save_saf_mapping(&library, uri);
+                            record_mtime(&library);
+                        }
                     }
-                    _ => eprintln!("grid-android: write to picked location failed"),
+                    _ => {
+                        self.0.message = Some((
+                            "Rustina Tables".into(),
+                            "Failed to save file to the selected destination.".into(),
+                        ));
+                    }
                 }
             }
         }
@@ -566,15 +706,19 @@ impl GridAndroidApp {
 
 #[cfg(target_os = "android")]
 impl GridAndroidApp {
-    /// Safe-area spacers that dock above/below the app's own ribbon and
-    /// status bar. Called at the top of `ui()` so the spacers reserve space
-    /// before the shared panels are shown.
-    ///
-    /// The spacers are OPAQUE in the bar color the user asked for (black in
-    /// dark mode, white in light): on API 35+ the system ignores
-    /// `setStatusBarColor` (edge-to-edge is enforced), so the bar background
-    /// is drawn by us showing through the transparent system bars. Icon
-    /// contrast still comes from `style_bars` (appearance flags).
+    /// Safe-area and keyboard spacers scaled by the active `ui.zoom_factor()` so
+    /// physical bar sizes stay exact regardless of phone/tablet interface scale.
+    /// The rect left free by the system bars, in egui points.
+    fn safe_rect(&self, ui: &egui::Ui) -> egui::Rect {
+        let (l, t, r, b, ime) = insets::current_all();
+        let scale = (ui.ctx().pixels_per_point() / insets::display_scale().unwrap_or(1.0)).max(0.1);
+        let full = ui.max_rect();
+        egui::Rect::from_min_max(
+            egui::pos2(full.min.x + l / scale, full.min.y + t / scale),
+            egui::pos2(full.max.x - r / scale, full.max.y - (b + ime) / scale),
+        )
+    }
+
     fn apply_mobile_chrome(&self, ctx: &egui::Context, ui: &mut egui::Ui) {
         use gridcraft_ui_egui::theme::Tokens;
         let bar = if Tokens::get(ctx).dark {
@@ -582,10 +726,10 @@ impl GridAndroidApp {
         } else {
             egui::Color32::WHITE
         };
-        // Spacer heights are points; the interface-scale zoom shrinks points,
-        // so divide the dp insets back down to keep their physical size exact.
-        let (top_dp, bottom_dp) = insets::current();
-        let zoom = if insets::is_tablet() { 1.05 } else { TOUCH_ZOOM };
+        let (left_dp, top_dp, right_dp, bottom_dp, ime_bottom_dp) = insets::current_all();
+        // dp -> egui points. `zoom_factor()` is the user's interface-size preference and must
+        // NOT be used here: dividing by it mis-sized the safe areas under the system bars.
+        let zoom = (ui.ctx().pixels_per_point() / insets::display_scale().unwrap_or(1.0)).max(0.1);
         let frame = egui::Frame::NONE.fill(bar);
         egui::Panel::top("grid_android_safe_top")
             .exact_size(top_dp / zoom)
@@ -593,34 +737,44 @@ impl GridAndroidApp {
             .show_separator_line(false)
             .resizable(false)
             .show(ui, |_ui| {});
+        let effective_bottom = (bottom_dp + ime_bottom_dp) / zoom;
         egui::Panel::bottom("grid_android_safe_bottom")
-            .exact_size(bottom_dp / zoom)
+            .exact_size(effective_bottom)
             .frame(frame)
             .show_separator_line(false)
             .resizable(false)
             .show(ui, |_ui| {});
+        if left_dp > 0.5 {
+            egui::Panel::left("grid_android_safe_left")
+                .exact_size(left_dp / zoom)
+                .frame(frame)
+                .show_separator_line(false)
+                .resizable(false)
+                .show(ui, |_ui| {});
+        }
+        if right_dp > 0.5 {
+            egui::Panel::right("grid_android_safe_right")
+                .exact_size(right_dp / zoom)
+                .frame(frame)
+                .show_separator_line(false)
+                .resizable(false)
+                .show(ui, |_ui| {});
+        }
     }
 }
 
 #[cfg(not(target_os = "android"))]
 impl GridAndroidApp {
     fn apply_mobile_chrome(&self, _ctx: &egui::Context, _ui: &mut egui::Ui) {}
+
+    fn safe_rect(&self, ui: &egui::Ui) -> egui::Rect {
+        ui.max_rect()
+    }
 }
 
-/// Android entry point: eframe drives the NativeActivity event loop.
-///
-/// winit's Android event loop is single-use per process, but Android can
-/// re-run `android_main` in the *same* process (activity recreation, tap the
-/// icon again after Back, ...). A second `run_native` would die with
-/// `WinitEventLoop(RecreationAttempt)`, so:
-/// - the first entry claims a `STARTED` flag and, when its loop ends,
-///   exits the process outright — the next launch is a fresh process;
-/// - any re-entry in an already-started process exits immediately for the
-///   same reason (the system then restarts the activity in a new process).
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
-    use std::sync::atomic::{AtomicBool, Ordering};
     static STARTED: AtomicBool = AtomicBool::new(false);
     if STARTED.swap(true, Ordering::SeqCst) {
         std::process::exit(0);
@@ -628,16 +782,10 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     insets::init(&app);
     gridcraft_ui_egui::set_tablet_ui(insets::is_tablet());
     bridge::init(&app);
-    // Home for the font scanner: the app has no system fonts, so bundled
-    // fonts are seeded into `$HOME/.fonts` (see `fonts::install`). Internal
-    // storage is private to the app; nothing else reads `$HOME` on Android.
-    // SAFETY: runs once on the `android_main` thread before eframe starts any
-    // threads, and no other thread reads the process environment meanwhile.
     if let Some(home) = app.internal_data_path() {
         unsafe { std::env::set_var("HOME", &home) };
         fonts::install();
     }
-    // App library: external files dir (user-visible over MTP, no permission).
     let lib = app
         .external_data_path()
         .or_else(|| app.internal_data_path())
@@ -646,19 +794,47 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::fs::create_dir_all(&dir).ok();
         LIB_DIR.set(dir).ok();
     }
-    // A file shared *to* us (file manager › Share › Exel) opens directly.
-    if let Some((name, bytes)) = bridge::inbound_share() {
-        eprintln!("grid-android: inbound share {name} ({} bytes)", bytes.len());
+    if let Some((name, saf_uri, bytes)) = bridge::inbound_share() {
+        eprintln!("grid-android: inbound file {name} ({} bytes)", bytes.len());
+        if let Some(dir) = LIB_DIR.get() {
+            let stem = Path::new(&name)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(sanitize_stem)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Book1".to_string());
+            let ext = Path::new(&name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("xlsx");
+            let library = unique_path(dir, &stem, ext);
+            if let Some(uri) = saf_uri
+                && std::fs::write(&library, &bytes).is_ok()
+            {
+                save_saf_mapping(&library, uri);
+            }
+        }
         inbox().lock().map(|mut i| i.push((name, bytes))).ok();
     }
     let options = eframe::NativeOptions {
         android_app: Some(app),
+        // wgpu by default; RUSTINA_GLES=1 or `setprop debug.rustina.gles 1` forces GLES for
+        // devices whose Vulkan driver is broken (and for emulators, which have no working one).
+        renderer: if std::env::var_os("RUSTINA_GLES").is_some() || bridge::prop_gles() {
+            eframe::Renderer::Glow
+        } else {
+            eframe::Renderer::Wgpu
+        },
         ..Default::default()
     };
-    let _ = eframe::run_native(
-        "GridCraft",
+    // Logged, not discarded: a failed start otherwise exits 0 and looks like a clean quit.
+    let started = eframe::run_native(
+        "Rustina Tables",
         options,
         Box::new(|cc| Ok(Box::new(GridAndroidApp::new(cc)))),
     );
+    if let Err(e) = started {
+        log::error!("run_native failed: {e}");
+    }
     std::process::exit(0);
 }

@@ -71,6 +71,7 @@ pub(crate) enum Pane {
 struct Content<'a, 'b> {
     app: &'a RefCell<&'b mut SlideApp>,
     words: &'a TaskPaneWords,
+    mobile_narrow: bool,
 }
 
 impl Content<'_, '_> {
@@ -101,9 +102,9 @@ impl Content<'_, '_> {
         for request in requests {
             match request {
                 PaneRequest::Close(Pane::Task(_)) => run(&mut app, "view.pane", json!({"pane": null})),
-                PaneRequest::Resize(Pane::Thumbs, size) => app.ui.thumbs_width = size,
+                PaneRequest::Resize(Pane::Thumbs, size) if !self.mobile_narrow => app.ui.thumbs_width = size,
                 PaneRequest::Resize(Pane::Notes, size) => app.ui.notes_height = size,
-                PaneRequest::Resize(Pane::Task(_), size) => app.ui.pane_width = size,
+                PaneRequest::Resize(Pane::Task(_), size) if !self.mobile_narrow => app.ui.pane_width = size,
                 _ => {}
             }
         }
@@ -113,10 +114,13 @@ impl Content<'_, '_> {
 impl PaneContent<Pane> for Content<'_, '_> {
     fn spec(&self, pane: &Pane) -> PaneSpec {
         let (edge, size, min, max) = match pane {
+            Pane::Thumbs if self.mobile_narrow => (PaneEdge::Bottom, 104.0, 76.0, 156.0),
             Pane::Thumbs => (PaneEdge::Start, 236.0, 150.0, 420.0),
+            Pane::Outline if self.mobile_narrow => (PaneEdge::Start, 200.0, 140.0, 260.0),
             Pane::Outline => (PaneEdge::Start, 360.0, 240.0, 520.0),
             // Two lines of notes: the notes pane opens at its least height, as 0.19's did.
             Pane::Notes => (PaneEdge::Bottom, 160.0, 78.0, 400.0),
+            Pane::Task(_) if self.mobile_narrow => (PaneEdge::End, 220.0, 160.0, 280.0),
             Pane::Task(_) => (PaneEdge::End, 300.0, 240.0, 520.0),
         };
         let mut spec = PaneSpec::new(self.title(pane), PaneState::docked(edge, size), vec2(size, size));
@@ -128,7 +132,7 @@ impl PaneContent<Pane> for Content<'_, '_> {
         if matches!(pane, Pane::Task(_)) {
             spec.edges = PaneEdges::SIDES;
         }
-        spec.limits = if matches!(pane, Pane::Notes) {
+        spec.limits = if edge == PaneEdge::Bottom {
             SizeLimits { min: vec2(0.0, min), max: Some(vec2(SizeLimits::BOUND, max)) }
         } else {
             SizeLimits { min: vec2(min, 0.0), max: Some(vec2(max, SizeLimits::BOUND)) }
@@ -139,9 +143,12 @@ impl PaneContent<Pane> for Content<'_, '_> {
     fn state(&self, pane: &Pane) -> Option<PaneState> {
         let app = self.app.borrow();
         Some(match pane {
+            Pane::Thumbs if self.mobile_narrow => PaneState::docked(PaneEdge::Bottom, 104.0),
             Pane::Thumbs => PaneState::docked(PaneEdge::Start, app.ui.thumbs_width),
+            Pane::Outline if self.mobile_narrow => PaneState::docked(PaneEdge::Start, 200.0),
             Pane::Outline => PaneState::docked(PaneEdge::Start, 360.0),
             Pane::Notes => PaneState::docked(PaneEdge::Bottom, app.ui.notes_height),
+            Pane::Task(_) if self.mobile_narrow => PaneState::docked(PaneEdge::End, app.ui.pane_width.clamp(160.0, 260.0)),
             Pane::Task(_) => PaneState::docked(PaneEdge::End, app.ui.pane_width),
         })
     }
@@ -172,13 +179,21 @@ impl PaneContent<Pane> for Content<'_, '_> {
 /// Shows the editor panes around the canvas, with notes inside the side panes.
 pub(crate) fn show_editor(app: &mut SlideApp, ui: &mut Ui) {
     let words = Env::of(ui).view().words::<TaskPaneWords>();
+    let mobile_narrow = crate::is_mobile_narrow(ui);
+    // While the keyboard is up the slide is what the user needs to see, so the thumbnail strip
+    // and the task pane stand down rather than squeezing the canvas to nothing.
+    let typing = mobile_narrow && crate::is_ime_up();
     let mut outer = Vec::new();
     if app.ui.view == ViewMode::Outline {
         outer.push(Pane::Outline);
-    } else if app.session.active().is_some_and(|doc| !doc.selection.target.is_page_master()) {
+    } else if !typing
+        && app.session.active().is_some_and(|doc| !doc.selection.target.is_page_master())
+    {
         outer.push(Pane::Thumbs);
     }
-    if let Some(id) = &app.ui.pane {
+    if let Some(id) = &app.ui.pane
+        && !typing
+    {
         outer.push(Pane::Task(id.clone()));
     }
     let inner = if app.ui.notes && app.session.active().is_some_and(|doc| doc.selection.target == deckcraft_engine::Target::Slides) {
@@ -187,9 +202,9 @@ pub(crate) fn show_editor(app: &mut SlideApp, ui: &mut Ui) {
         Vec::new()
     };
     let shared = RefCell::new(app);
-    let mut content = Content { app: &shared, words: &words };
+    let mut content = Content { app: &shared, words: &words, mobile_narrow };
     let out = PaneArea::new(words.editor.clone(), &outer, &mut content).policy(SidePolicy::OneSlot).show(ui, |ui, _| {
-        let mut notes = Content { app: &shared, words: &words };
+        let mut notes = Content { app: &shared, words: &words, mobile_narrow };
         let out = PaneArea::new(words.notes.clone(), &inner, &mut notes).policy(SidePolicy::OneSlot).show(ui, |ui, _| {
             crate::canvas::show(&mut shared.borrow_mut(), ui);
         });

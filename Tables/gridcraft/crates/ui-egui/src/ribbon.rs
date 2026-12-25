@@ -49,7 +49,10 @@ const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a 
 /// Draws the ribbon tabs and the active tab's horizontally scrollable card, resetting an unavailable contextual tab to Home.
 pub fn show(app: &mut SheetApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let collapsed = app.ui.ribbon_collapsed;
+    // On a short screen (landscape, or the keyboard covering a portrait one) the open ribbon
+    // takes 126px of maybe 390 and the grid all but disappears, so it stands down until the
+    // user opens it with the chevron.
+    let collapsed = app.ui.ribbon_collapsed || crate::tight_height(ui);
     let h = if collapsed { 34.0 } else { 34.0 + 92.0 };
     // A contextual tab exists only while its object is selected (Excel hides Table Design once the
     // cell leaves the table); a remembered one that is gone would draw an empty ribbon.

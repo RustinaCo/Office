@@ -447,7 +447,7 @@ pub(crate) fn show_selection_ime(app: &mut crate::SlideApp, ui: &Ui, space: &Can
         let id = match &st.selection.text {
             Some(edited) if !edited.notes => edited.shape,
             Some(_) => return None,
-            None if st.selection.shapes.len() == 1 => st.selection.shapes[0],
+            None if st.selection.shapes.len() == 1 && !crate::is_touch_ui() => st.selection.shapes[0],
             None => return None,
         };
         let shape = st.shape(id)?;

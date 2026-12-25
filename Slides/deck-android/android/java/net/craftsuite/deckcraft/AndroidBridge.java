@@ -3,18 +3,23 @@ package net.craftsuite.deckcraft;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Resources;
 import android.database.Cursor;
+import android.graphics.Rect;
 import android.net.Uri;
-import android.os.Environment;
-import android.provider.MediaStore;
+import android.os.Build;
 import android.provider.OpenableColumns;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.KeyEvent;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -23,9 +28,12 @@ import android.widget.FrameLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Native-side Android services for the GridCraft Rust core. All methods are
+ * Native-side Android services for the Rustina Slides Rust core. All methods are
  * static, fire-and-forget friendly (results are polled, never callbacks), so
  * the Rust side needs no activity-result plumbing.
  */
@@ -34,6 +42,7 @@ public class AndroidBridge {
     private static EditText edit;
     private static String mirror = "";
     private static boolean done = false;
+    private static boolean programmaticUpdate = false;
 
     // ---- lifecycle -------------------------------------------------------
 
@@ -46,11 +55,21 @@ public class AndroidBridge {
             edit.setAlpha(0.0f);
             edit.setCursorVisible(false);
             edit.setBackground(null);
-            edit.setSingleLine(true);
-            edit.setImeOptions(EditorInfo.IME_ACTION_DONE
+            edit.setVisibility(View.GONE);
+            edit.setSingleLine(false);
+            edit.setImeOptions(EditorInfo.IME_ACTION_NONE
                     | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                     | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-            edit.setInputType(EditorInfo.TYPE_CLASS_TEXT);
+            edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            // The user dismissing the keyboard (Back) must be reported too: without this the Rust
+            // side still sees an active IME and re-opens the keyboard on the next frame.
+            edit.setOnKeyListener((v, keyCode, event) -> {
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
+                    done = true;
+                    return true;
+                }
+                return false;
+            });
             edit.setOnEditorActionListener((v, actionId, event) -> {
                 if (actionId == EditorInfo.IME_ACTION_DONE) {
                     done = true;
@@ -61,7 +80,11 @@ public class AndroidBridge {
             edit.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
                 public void onTextChanged(CharSequence s, int a, int b, int c) {}
-                public void afterTextChanged(Editable s) { mirror = s.toString(); }
+                public void afterTextChanged(Editable s) {
+                    if (!programmaticUpdate) {
+                        mirror = s.toString();
+                    }
+                }
             });
             ((ViewGroup) act.getWindow().getDecorView()).addView(edit);
         });
@@ -74,21 +97,45 @@ public class AndroidBridge {
         done = false;
         final String seed = text == null ? "" : text;
         activity.runOnUiThread(() -> {
-            edit.setText(seed);
-            edit.setSelection(edit.getText().length());
+            programmaticUpdate = true;
+            try {
+                edit.setVisibility(View.VISIBLE);
+                edit.setText(seed);
+                mirror = seed;
+                edit.setSelection(edit.getText().length());
+            } finally {
+                programmaticUpdate = false;
+            }
             edit.setFocusable(true);
             edit.setFocusableInTouchMode(true);
             edit.setShowSoftInputOnFocus(true);
             edit.requestFocusFromTouch();
-            // showSoftInput must run after the focus change settles: called
-            // synchronously the request dies with "view is not served".
             edit.postDelayed(
                     () -> {
                         InputMethodManager imm2 =
                                 (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                        imm2.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                        if (imm2 != null) {
+                            imm2.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT);
+                        }
                     },
                     120);
+        });
+    }
+
+    /** Updates the hidden overlay text without re-opening or re-focusing the keyboard. */
+    public static void imeSetText(final String text) {
+        if (activity == null || edit == null) return;
+        final String val = text == null ? "" : text;
+        activity.runOnUiThread(() -> {
+            if (val.equals(mirror)) return;
+            programmaticUpdate = true;
+            try {
+                edit.setText(val);
+                mirror = val;
+                edit.setSelection(edit.getText().length());
+            } finally {
+                programmaticUpdate = false;
+            }
         });
     }
 
@@ -97,9 +144,12 @@ public class AndroidBridge {
         if (activity == null || edit == null) return;
         activity.runOnUiThread(() -> {
             try {
+                edit.setVisibility(View.VISIBLE);
                 InputMethodManager imm =
                         (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                imm.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                if (imm != null) {
+                    imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT);
+                }
             } catch (Exception ignored) {
             }
         });
@@ -119,28 +169,54 @@ public class AndroidBridge {
         activity.runOnUiThread(() -> {
             InputMethodManager imm =
                     (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            imm.hideSoftInputFromWindow(edit.getWindowToken(), 0);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(edit.getWindowToken(), 0);
+            }
             edit.clearFocus();
+            edit.setVisibility(View.GONE);
         });
     }
 
     // ---- clipboard --------------------------------------------------------
 
-    public static void putText(String s) {
+    public static void putText(final String s) {
         if (activity == null) return;
-        ClipboardManager cm =
-                (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("GridCraft", s == null ? "" : s));
+        final String text = s == null ? "" : s;
+        activity.runOnUiThread(() -> {
+            try {
+                ClipboardManager cm =
+                        (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("Rustina Slides", text));
+                }
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     public static String getText() {
         try {
             if (activity == null) return null;
-            ClipboardManager cm =
-                    (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (!cm.hasPrimaryClip()) return null;
-            CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(activity);
-            return t == null ? null : t.toString();
+            final AtomicReference<String> out = new AtomicReference<>(null);
+            final CountDownLatch latch = new CountDownLatch(1);
+            activity.runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm =
+                            (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null && cm.hasPrimaryClip()) {
+                        ClipData clip = cm.getPrimaryClip();
+                        if (clip != null && clip.getItemCount() > 0) {
+                            CharSequence t = clip.getItemAt(0).coerceToText(activity);
+                            out.set(t == null ? null : t.toString());
+                        }
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    latch.countDown();
+                }
+            });
+            latch.await(200, TimeUnit.MILLISECONDS);
+            return out.get();
         } catch (Exception e) {
             return null;
         }
@@ -148,31 +224,26 @@ public class AndroidBridge {
 
     // ---- system bars: solid + contrasting icons, never hidden --------------
 
-    /**
-     * Solid status/navigation bars with icons contrasting the theme: white
-     * icons on black bars (dark theme), dark icons on white bars (light).
-     * Called whenever the app theme changes.
-     */
     public static void styleBars(final boolean dark) {
         if (activity == null) return;
         activity.runOnUiThread(() -> {
             try {
-                android.view.Window w = activity.getWindow();
+                Window w = activity.getWindow();
                 int bar = dark ? 0xFF000000 : 0xFFFFFFFF;
                 w.setStatusBarColor(bar);
                 w.setNavigationBarColor(bar);
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    android.view.WindowInsetsController c = w.getInsetsController();
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsetsController c = w.getInsetsController();
                     if (c != null) {
-                        int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                         c.setSystemBarsAppearance(dark ? 0 : mask, mask);
                     }
                 } else {
-                    android.view.View decor = w.getDecorView();
+                    View decor = w.getDecorView();
                     int vis = decor.getSystemUiVisibility();
-                    int flags = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                            | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
                     if (dark) vis &= ~flags;
                     else vis |= flags;
                     decor.setSystemUiVisibility(vis);
@@ -182,22 +253,47 @@ public class AndroidBridge {
         });
     }
 
-
-    /** Live system-bar insets in dp as "top,bottom", or null before attach. */
+    /**
+     * Live insets in dp as "left,top,right,bottom,imeBottom", or null before attach.
+     * Supports API 30+ (systemBars + displayCutout + ime) and API 24-29 fallback.
+     */
     public static String systemInsetsDp() {
         try {
             if (activity == null) return null;
-            android.view.View decor = activity.getWindow().getDecorView();
-            android.view.WindowInsets insets = decor.getRootWindowInsets();
-            if (insets == null) return null;
-            android.graphics.Insets sys =
-                    insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars());
+            View decor = activity.getWindow().getDecorView();
             float density = activity.getResources().getDisplayMetrics().density;
             if (density <= 0) return null;
-            return (sys.top / density) + "," + (sys.bottom / density);
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsets insets = decor.getRootWindowInsets();
+                if (insets == null) return null;
+                android.graphics.Insets sys = insets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                float imeExtraPx = Math.max(0, ime.bottom - sys.bottom);
+                return (sys.left / density) + ","
+                        + (sys.top / density) + ","
+                        + (sys.right / density) + ","
+                        + (sys.bottom / density) + ","
+                        + (imeExtraPx / density);
+            } else {
+                Resources res = activity.getResources();
+                int topPx = dimenPx(res, "status_bar_height");
+                int bottomPx = dimenPx(res, "navigation_bar_height");
+                Rect vis = new Rect();
+                decor.getWindowVisibleDisplayFrame(vis);
+                int decorH = decor.getHeight();
+                int occludedBottom = Math.max(0, decorH - vis.bottom);
+                int imeExtraPx = Math.max(0, occludedBottom - bottomPx);
+                return "0," + (topPx / density) + ",0," + (bottomPx / density) + "," + (imeExtraPx / density);
+            }
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static int dimenPx(Resources res, String name) {
+        int id = res.getIdentifier(name, "dimen", "android");
+        return id == 0 ? 0 : res.getDimensionPixelSize(id);
     }
 
     // ---- system file picker (SAF via transparent helper activity) ---------
@@ -231,13 +327,15 @@ public class AndroidBridge {
 
     private static String openName;
     private static byte[] openBytes;
+    private static String openUri;
     private static String createUri;
     private static boolean cancelled = false;
 
     /** Called on the UI thread by {@link FilePickerActivity}. */
-    public static synchronized void stashOpen(android.content.Context ctx, Uri uri) {
+    public static synchronized void stashOpen(Context ctx, Uri uri) {
         openName = null;
         openBytes = null;
+        openUri = uri == null ? null : uri.toString();
         try (Cursor c = ctx.getContentResolver().query(uri, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
@@ -277,6 +375,12 @@ public class AndroidBridge {
         return n;
     }
 
+    public static synchronized String takeOpenUri() {
+        String u = openUri;
+        openUri = null;
+        return u;
+    }
+
     public static synchronized byte[] takeOpenBytes() {
         byte[] b = openBytes;
         openBytes = null;
@@ -296,42 +400,71 @@ public class AndroidBridge {
     }
 
     public static boolean writeUri(String uri, byte[] data) {
+        if (activity == null || uri == null || data == null) return false;
         try {
             Uri u = Uri.parse(uri);
             try (OutputStream os = activity.getContentResolver().openOutputStream(u, "wt")) {
                 if (os == null) return false;
                 os.write(data);
+                return true;
+            } catch (Exception truncateErr) {
+                try (OutputStream os = activity.getContentResolver().openOutputStream(u, "w")) {
+                    if (os == null) return false;
+                    os.write(data);
+                    return true;
+                }
             }
-            return true;
         } catch (Exception e) {
             return false;
         }
     }
 
-    // ---- inbound SEND share (read once at startup) -------------------------
+    // ---- inbound VIEW / SEND intent (checked for new intents on resume) ---
 
-    private static boolean inboundRead = false;
+    private static Intent lastInboundIntent = null;
     private static String inboundName;
     private static byte[] inboundBytes;
+    private static String inboundUri;
 
-    public static String inboundName(Activity act) {
+    public static synchronized String inboundName(Activity act) {
         readInbound(act);
-        return inboundName;
+        String n = inboundName;
+        inboundName = null;
+        return n;
     }
 
-    public static byte[] inboundBytes(Activity act) {
+    public static synchronized String inboundUri(Activity act) {
         readInbound(act);
-        return inboundBytes;
+        String u = inboundUri;
+        inboundUri = null;
+        return u;
+    }
+
+    public static synchronized byte[] inboundBytes(Activity act) {
+        readInbound(act);
+        byte[] b = inboundBytes;
+        inboundBytes = null;
+        return b;
     }
 
     private static void readInbound(Activity act) {
-        if (inboundRead) return;
-        inboundRead = true;
         try {
             Intent intent = act.getIntent();
-            if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
-            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (intent == null || intent == lastInboundIntent) return;
+            String action = intent.getAction();
+            Uri uri = null;
+            if (Intent.ACTION_VIEW.equals(action)) {
+                uri = intent.getData();
+            } else if (Intent.ACTION_SEND.equals(action)) {
+                uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            } else {
+                return;
+            }
             if (uri == null) return;
+            lastInboundIntent = intent;
+            inboundUri = uri.toString();
+            inboundName = null;
+            inboundBytes = null;
             try (Cursor c = act.getContentResolver().query(uri, null, null, null, null)) {
                 if (c != null && c.moveToFirst()) {
                     int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
@@ -350,6 +483,7 @@ public class AndroidBridge {
         } catch (Exception e) {
             inboundName = null;
             inboundBytes = null;
+            inboundUri = null;
         }
     }
 }

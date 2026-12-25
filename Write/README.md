@@ -6,7 +6,7 @@
 
 [← Rustina Office](../README.md) · [English](README.md) · [فارسی](#فارسی)
 
-![Platform: Android 10+](https://img.shields.io/badge/Android-10%2B%20(arm64)-3ddc84?style=flat-square&logo=android&logoColor=white)
+![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%7C%20v7a%20%7C%20x86__64%20%7C%20x86%20%7C%20Universal)-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
 </div>
@@ -14,8 +14,9 @@
 ---
 
 Rustina Write is the word processor of the [Rustina Office](../README.md) suite: a native Android app with
-the desktop ribbon, the desktop dialogs and every desktop option, laid out for a touch screen. It
-opens and saves the file formats you already have.
+the desktop ribbon, the desktop dialogs and every desktop option, laid out for a touch screen (and
+automatically switching to the full desktop Ribbon layout on 8+ inch tablets). It opens and saves the
+file formats you already have.
 
 <table>
   <tr>
@@ -29,10 +30,9 @@ opens and saves the file formats you already have.
 The **File page** the app opens on is the same on all three apps and is shown in the
 [Rustina Office README](../README.md).
 
-**First release** — hit a bug? [Open an issue](https://github.com/RustinaCo/Office/issues) with what you did, your phone model and your Android version, and it gets fixed quickly.
+**Bug reports & feedback** — hit a bug? [Open an issue](https://github.com/RustinaCo/Office/issues) with what you did, your phone model and your Android version, and it gets fixed quickly.
 
-**Download:** [`apk/Rustina-Write-1.0.2.apk`](https://github.com/RustinaCo/Office/raw/v1.0.3/apk/Rustina-Write-1.0.2.apk) — Android 10 (API 29) or
-newer, arm64. Or build it yourself ([below](#building)).
+**Download (`v1.4.0`):** [Rustina Write `arm64-v8a` *(Recommended)*](https://github.com/RustinaCo/Office/releases/download/v1.4.0/Rustina-Write-arm64-v8a.apk) · [All Architectures (`v7a` / `Universal` / `x86_64` / `x86`)](https://github.com/RustinaCo/Office/releases/tag/v1.4.0) — Android 7.0 (API 24) through Android 15+. Or build it yourself ([below](#building)).
 
 ## What it does
 
@@ -88,8 +88,7 @@ bundled — they are not open-licensed. If you own one, install the font on the 
 
 ## Notes worth knowing
 
-- **Android 10 (API 29) or newer, arm64.** The APK is signed for sideloading; there is no Play Store
-  version.
+- **Android 7.0 (API 24) through Android 15+** — builds available for `arm64-v8a` (recommended), `armeabi-v7a`, `universal`, `x86_64`, and `x86`. Signed for sideloading; no Play Store or internet permissions required.
 - **The app only sees the files you hand it.** It asks for nothing until you open or save a file, and
   it never touches the rest of your storage.
 - **It keeps a copy of what you save** in its own private folder. That is what makes AutoSave possible
@@ -106,16 +105,16 @@ bundled — they are not open-licensed. If you own one, install the font on the 
 
 ```bash
 cargo install cargo-apk
-rustup target add aarch64-linux-android
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 
 cd word-android
 export ANDROID_HOME=$HOME/Android/Sdk
-export ANDROID_NDK_ROOT=$HOME/Android/Sdk/ndk/<version>
-cargo apk2 build --lib --release          # cargo-apk ≥ 0.10; older: cargo apk build
+export ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/<version>
+cargo apk2 build --lib --release --target aarch64-linux-android
 ```
 
-The APK lands in `word-android/target/release/apk/`. Package `net.craftsuite.wordcraft`, label
-*Rustina Write*, minSdk 29, targetSdk 35.
+The APK lands in `word-android/target/release/apk/`. Package `com.rustina.office.write`, label
+*Rustina Write*, minSdk 24, targetSdk 35.
 
 - `wordcraft/` — the app (engine, document model, layout, renderer, PDF, UI)
 - `word-android/` — the Android shell (activity, file picker, IME overlay, system bars)
@@ -124,7 +123,7 @@ The APK lands in `word-android/target/release/apk/`. Package `net.craftsuite.wor
 ## Credits and license
 
 Rustina Write is the [ArtCraft team](https://getartcraft.com/)'s open-source **WordCraft** — engine,
-UI, document model and 99% of everything above — with the Android shell and the phone work added
+UI, document model and 99% of everything above — with the Android shell, touch UX, and tablet desktop mode added
 here. Thank you, ArtCraft. MIT OR Apache-2.0; the licence texts are in `wordcraft/`, and
 [`../CREDITS.md`](../CREDITS.md) has the full story. Fonts are OFL, listed in `fonts/ATTRIBUTION.md`.
 
@@ -136,17 +135,15 @@ implementation, not affiliated with or endorsed by Microsoft.
 ## فارسی
 
 **Rustina Write** واژه‌پرداز اندرویدی مجموعهٔ رستینا آفیس است: همان ریبون، همان پنجره‌ها و همان
-تنظیمات نسخهٔ کامپیوتری، چیده‌شده برای صفحهٔ لمسی.
+تنظیمات نسخهٔ کامپیوتری، چیده‌شده برای صفحهٔ لمسی (و در تبلت‌های بالای ۸ اینچ با ظاهر کامل دسکتاپ).
 
-- `docx` و `txt` و `md` و `html` و `rtf` و `odt` را باز می‌کند و `docx`/`pdf`/`txt`/`html` ذخیره می‌کند.
-- روی گوشی با **File** باز می‌شود: لیست تمام‌صفحهٔ مقصدها؛ هر مقصد صفحهٔ خودش را دارد و **Back** به
-  لیست برمی‌گردد.
-- **Back** اندروید اول کیبورد، بعد صفحهٔ رویی، و داخل سند اگر تغییر ذخیره‌نشده باشد
-  **ذخیره / ذخیره نکن / لغو** می‌پرسد.
-- **ذخیرهٔ خودکار** پس از اولین ذخیره فعال می‌شود و واقعاً فایل را به‌روز نگه می‌دارد.
-- ۲۲ خانوادهٔ فونت فارسی/عربی با مجوز باز همراه برنامه است؛ فونت‌های تجاری مثل B Nazanin و B Titr
-  را خودت با **افزودن فونت…** اضافه کن — همیشه نصب می‌ماند.
-- اندروید ۱۰ یا بالاتر، arm64. سورس نسخهٔ دسکتاپ هم در همین پوشه است.
+- فایل‌های `docx`، `txt`، `md`، `html`، `rtf` و `odt` را باز می‌کند و `docx` ذخیره می‌کند؛ خروجی `pdf`، `txt` و `html` هم دارد.
+- روی گوشی با **File** باز می‌شود: لیست تمام‌صفحهٔ مقصدها؛ هر مقصد صفحهٔ خودش را دارد و **Back** به لیست برمی‌گردد.
+- اسکرول لمسی تک‌انگشتی روان روی صفحهٔ سند بدون پرش مکان‌نما و زوم دو انگشتی نرم.
+- **Back** اندروید اول کیبورد، بعد صفحهٔ رویی، و داخل سند اگر تغییر ذخیره‌نشده باشد **ذخیره / ذخیره نکن / لغو** می‌پرسد.
+- **ذخیرهٔ خودکار** پس از اولین ذخیره فعال می‌شود و فایل اصلی انتخاب‌شده را هم به‌روز نگه می‌دارد.
+- ۲۲ خانوادهٔ فونت فارسی/عربی با مجوز باز همراه برنامه است؛ فونت‌های تجاری مثل B Nazanin و B Titr را خودت با **افزودن فونت…** اضافه کن — همیشه نصب می‌ماند.
+- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در نسخه‌های سبک `arm64-v8a` (پیشنهادی)، `armeabi-v7a`، `Universal`، `x86_64` و `x86`.
 
 با تشکر از **تیم ArtCraft** سازندگان متن‌باز WordCraft. مجوز MIT.
 

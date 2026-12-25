@@ -97,9 +97,10 @@ pub(crate) fn body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
     // Measuring does not consume app requests. A real pass takes the reveal once; a second pass only applies its own events.
     let reveal = if craft::ui::runtime::measure::active(ui.ctx()) { None } else { app.slide_reveal.take().map(|id| u64::from(id.0)) };
     cx.publish(EditCommands::SelectAll, CommandState::new().enabled(!doc.slides.is_empty()));
+    let col_rule = if crate::is_mobile_narrow(ui) { ColumnRule::Exactly(3) } else { ColumnRule::FillRow };
     let mut grid = TileGrid::new(words.slides.clone())
         .id_salt(("slides", uid))
-        .column_rule(ColumnRule::FillRow)
+        .column_rule(col_rule)
         .caption(CaptionPlace::Start)
         .aspect((doc.slide_size.width / doc.slide_size.height) as f32)
         .picture_edge(PictureEdge::Framed)

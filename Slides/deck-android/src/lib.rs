@@ -1,5 +1,5 @@
-//! DeckCraft on Android: the same engine (`deckcraft-engine`) and the same egui
-//! frontend (`deckcraft-ui-egui`) as the desktop app, driven by eframe's Android
+//! Rustina Slides on Android: pure-Rust presentation engine (`deckcraft-engine`)
+//! and egui frontend (`deckcraft-ui-egui`), driven by eframe's Android
 //! (NativeActivity) backend and `craft::host` platform traits.
 
 use std::collections::HashMap;
@@ -30,8 +30,6 @@ mod insets;
 
 #[cfg(target_os = "android")]
 const TOUCH_UI_SCALE: f32 = 1.35;
-#[cfg(target_os = "android")]
-const TOUCH_ZOOM: f32 = TOUCH_UI_SCALE;
 
 #[cfg(target_os = "android")]
 static LIB_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -39,7 +37,9 @@ static CTX_WAKE: OnceLock<egui::Context> = OnceLock::new();
 #[cfg(target_os = "android")]
 static INTAKE_SENDER: OnceLock<IntakeSender> = OnceLock::new();
 #[cfg(target_os = "android")]
-static EARLY_SHARES: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
+static EARLY_SHARES: Mutex<Vec<(String, Vec<u8>, Option<String>)>> = Mutex::new(Vec::new());
+#[cfg(target_os = "android")]
+static SAF_MAP: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
 
 #[cfg(target_os = "android")]
 static OVERLAY: AtomicBool = AtomicBool::new(false);
@@ -55,6 +55,8 @@ static LONG_PRESS: Mutex<Option<(egui::TouchId, egui::Pos2, std::time::Instant)>
     Mutex::new(None);
 #[cfg(target_os = "android")]
 static DOUBLE_CLICK: Mutex<Option<egui::Pos2>> = Mutex::new(None);
+#[cfg(target_os = "android")]
+static RIGHT_CLICK: Mutex<Option<egui::Pos2>> = Mutex::new(None);
 #[cfg(target_os = "android")]
 const LONG_PRESS_MS: u128 = 550;
 #[cfg(target_os = "android")]
@@ -73,9 +75,110 @@ fn config_dir() -> Option<PathBuf> {
     None
 }
 
+#[cfg(target_os = "android")]
+fn saf_map_file() -> Option<PathBuf> {
+    config_dir().map(|d| d.join("saf_map.json"))
+}
+
+#[cfg(target_os = "android")]
+fn saf_map() -> &'static Mutex<HashMap<PathBuf, String>> {
+    SAF_MAP.get_or_init(|| {
+        let map = saf_map_file()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|s| serde_json::from_str::<HashMap<String, String>>(&s).ok())
+            .map(|raw| raw.into_iter().map(|(k, v)| (PathBuf::from(k), v)).collect())
+            .unwrap_or_default();
+        Mutex::new(map)
+    })
+}
+
+#[cfg(target_os = "android")]
+fn record_saf(path: &Path, uri: String) {
+    let mut map = saf_map().lock().unwrap_or_else(|e| e.into_inner());
+    map.insert(path.to_path_buf(), uri);
+    if let Some(p) = saf_map_file() {
+        if let Some(parent) = p.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let raw: HashMap<String, String> = map
+            .iter()
+            .map(|(k, v)| (k.to_string_lossy().into_owned(), v.clone()))
+            .collect();
+        if let Ok(json) = serde_json::to_string(&raw) {
+            let _ = std::fs::write(p, json);
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn get_saf(path: &Path) -> Option<String> {
+    let map = saf_map().lock().unwrap_or_else(|e| e.into_inner());
+    map.get(path).cloned()
+}
+
+#[cfg(target_os = "android")]
+fn is_presentation_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".pptx")
+        || lower.ends_with(".ppt")
+        || lower.ends_with(".ppsx")
+        || lower.ends_with(".pps")
+        || lower.ends_with(".potx")
+        || lower.ends_with(".pot")
+        || lower.ends_with(".deckcraft")
+        || lower.ends_with(".slidecraft")
+}
+
+#[cfg(target_os = "android")]
+fn cache_inbound_presentation(
+    name: &str,
+    bytes: &[u8],
+    uri: Option<String>,
+) -> Option<PathBuf> {
+    if !is_presentation_name(name) {
+        return None;
+    }
+    let dir = LIB_DIR.get()?;
+    let _ = std::fs::create_dir_all(dir);
+    let p = Path::new(name);
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_else(|| "pptx".to_string());
+    let stem = p
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(sanitize_stem)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Presentation".to_string());
+    let cached = if let Some(u) = uri.as_deref() {
+        let existing = {
+            let map = saf_map().lock().unwrap_or_else(|e| e.into_inner());
+            map.iter()
+                .find_map(|(k, v)| (v == u && k.exists()).then(|| k.clone()))
+        };
+        existing.unwrap_or_else(|| unique_path(dir, &stem, &ext))
+    } else {
+        unique_path(dir, &stem, &ext)
+    };
+    std::fs::write(&cached, bytes).ok()?;
+    if let Some(u) = uri {
+        record_saf(&cached, u);
+    }
+    Some(cached)
+}
+
 enum ActivePick {
-    Open(PickId),
-    Save { id: PickId, library: PathBuf },
+    Open {
+        id: PickId,
+        purpose: String,
+    },
+    Save {
+        id: PickId,
+        library: PathBuf,
+        record_saf: bool,
+    },
 }
 
 struct AndroidFilesState {
@@ -129,7 +232,10 @@ impl Files for AndroidFiles {
             let mimes = open_mimes(&request.filters, &request.purpose);
             {
                 let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                st.active = Some(ActivePick::Open(id));
+                st.active = Some(ActivePick::Open {
+                    id,
+                    purpose: request.purpose.clone(),
+                });
             }
             bridge::launch_open(&mimes);
         }
@@ -154,7 +260,7 @@ impl Files for AndroidFiles {
         st.pending_order.retain(|(pid, _)| *pid != id);
         if matches!(
             st.active,
-            Some(ActivePick::Open(pid)) | Some(ActivePick::Save { id: pid, .. }) if pid == id
+            Some(ActivePick::Open { id: pid, .. }) | Some(ActivePick::Save { id: pid, .. }) if pid == id
         ) {
             st.active = None;
         }
@@ -183,6 +289,10 @@ impl Files for AndroidFiles {
         ));
         std::fs::write(&tmp, bytes).map_err(|e| FileError::Other(e.to_string()))?;
         std::fs::rename(&tmp, path).map_err(|e| FileError::Other(e.to_string()))?;
+        #[cfg(target_os = "android")]
+        if let Some(uri) = get_saf(path) {
+            let _ = bridge::write_uri(&uri, bytes);
+        }
         Ok(false)
     }
 
@@ -224,11 +334,13 @@ impl Files for AndroidFiles {
                     st.answers.insert(id.0, Picked::Failed(e.to_string()));
                     return id;
                 }
+                let is_export = matches!(ext.as_str(), "pdf" | "png" | "jpg" | "jpeg");
                 {
                     let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     st.active = Some(ActivePick::Save {
                         id,
-                        library: library.clone(),
+                        library,
+                        record_saf: !is_export,
                     });
                 }
                 bridge::launch_create(mime_for_ext(&ext), &format!("{stem}.{ext}"));
@@ -317,16 +429,23 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
     if purpose.contains("picture") || purpose.contains("image") {
         return "image/png,image/jpeg,image/gif,image/webp,image/bmp".into();
     }
+    if purpose.contains("font") {
+        // Straight to the phone's storage with font types only — no extra chooser steps.
+        return "font/ttf,font/otf,font/collection,application/x-font-ttf,application/x-font-otf,application/font-sfnt,application/octet-stream".into();
+    }
     if purpose.contains("audio") {
         return "audio/*".into();
     }
     if purpose.contains("video") {
         return "video/*".into();
     }
-    if filters.iter().any(|f| f.extensions.iter().any(|e| e == "png" || e == "jpg" || e == "jpeg")) {
+    if filters
+        .iter()
+        .any(|f| f.extensions.iter().any(|e| e == "png" || e == "jpg" || e == "jpeg"))
+    {
         return "image/*".into();
     }
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,image/png,image/jpeg".into()
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.presentationml.slideshow,application/vnd.openxmlformats-officedocument.presentationml.template,application/vnd.ms-powerpoint,application/zip,application/octet-stream,text/plain,image/png,image/jpeg".into()
 }
 
 #[cfg(target_os = "android")]
@@ -361,6 +480,10 @@ fn mime_for_ext(ext: &str) -> &'static str {
     match ext {
         "pdf" => "application/pdf",
         "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "ppsx" => "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+        "potx" => "application/vnd.openxmlformats-officedocument.presentationml.template",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "deckcraft" => "application/zip",
         "txt" => "text/plain",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -392,7 +515,7 @@ impl DeckAndroidApp {
 
         let host = Host::builder(AppInfo {
             id: "deckcraft",
-            name: "DeckCraft",
+            name: "Rustina Slides",
             version: env!("CARGO_PKG_VERSION"),
         })
         .files(files)
@@ -404,20 +527,33 @@ impl DeckAndroidApp {
                 c.request_repaint();
             }
         }));
+        #[allow(unused_mut)]
+        let mut has_inbound = false;
         #[cfg(target_os = "android")]
         {
             let _ = INTAKE_SENDER.set(sender.clone());
             let mut shares = EARLY_SHARES.lock().unwrap_or_else(|e| e.into_inner());
             if !shares.is_empty() {
-                let dropped: Vec<DroppedFile> = shares
-                    .drain(..)
-                    .map(|(name, bytes)| DroppedFile {
-                        path: None,
-                        name,
-                        bytes: Some(Arc::from(bytes)),
-                    })
-                    .collect();
-                sender.dropped(dropped);
+                has_inbound = true;
+                let mut open_paths = Vec::new();
+                let mut dropped = Vec::new();
+                for (name, bytes, uri) in shares.drain(..) {
+                    if let Some(cached) = cache_inbound_presentation(&name, &bytes, uri) {
+                        open_paths.push(cached);
+                    } else {
+                        dropped.push(DroppedFile {
+                            path: None,
+                            name,
+                            bytes: Some(Arc::from(bytes)),
+                        });
+                    }
+                }
+                if !open_paths.is_empty() {
+                    sender.open(open_paths);
+                }
+                if !dropped.is_empty() {
+                    sender.dropped(dropped);
+                }
             }
         }
 
@@ -438,18 +574,30 @@ impl DeckAndroidApp {
 
         let mut app = SlideApp::new(&ctx, platform)
             .unwrap_or_else(|e| panic!("deck-android: SlideApp::new failed: {e}"));
+        app.disable_presenter_view();
+        app.hide_about_community_link();
 
         #[cfg(target_os = "android")]
         {
-            if insets::is_tablet() {
-                app.ui.ui_scale = 1.05;
-                app.ui.ribbon_collapsed = false;
-            } else {
-                app.ui.ui_scale = TOUCH_UI_SCALE;
-                app.ui.ribbon_collapsed = true;
+            let has_prefs = config_dir()
+                .is_some_and(|d| d.join("settings.json").exists() || d.join("ui.json").exists());
+            if !has_prefs {
+                if insets::is_tablet() {
+                    app.ui.ui_scale = 1.05;
+                    app.ui.ribbon_collapsed = false;
+                    app.ui.notes = true;
+                } else {
+                    app.ui.ui_scale = TOUCH_UI_SCALE;
+                    // Expanded by default: a collapsed ribbon hides every tool, and on a phone
+                    // there is no obvious way back to it.
+                    app.ui.ribbon_collapsed = false;
+                    app.ui.notes = false;
+                }
             }
         }
-        let _ = app.run("file.new", serde_json::json!({}));
+        if !has_inbound {
+            let _ = app.run("file.new", serde_json::json!({}));
+        }
 
         Self {
             app,
@@ -467,18 +615,39 @@ impl eframe::App for DeckAndroidApp {
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        #[cfg(target_os = "android")]
+        {
+            for event in &mut raw.events {
+                if let egui::Event::Key {
+                    key: key @ egui::Key::BrowserBack,
+                    ..
+                } = event
+                {
+                    *key = egui::Key::Escape;
+                }
+            }
+        }
         self.app.raw_input_hook(ctx, raw);
         #[cfg(target_os = "android")]
         {
             drain_ime_queue(raw);
             inject_double_click(raw);
+            inject_right_click(raw);
         }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.apply_mobile_chrome(&ctx, ui);
-        self.app.ui(ui);
+        // `egui::Panel` only moves the parent's cursor, but `AppShell` lays out from
+        // `ui.max_rect()`, so the app must be given the safe rect explicitly.
+        let safe = self.safe_rect(ui);
+        if safe.width() > 1.0 && safe.height() > 1.0 {
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(safe));
+            self.app.ui(&mut inner);
+        } else {
+            self.app.ui(ui);
+        }
         #[cfg(target_os = "android")]
         {
             let dark = ui.style().visuals.dark_mode;
@@ -491,14 +660,32 @@ impl eframe::App for DeckAndroidApp {
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            if n % 60 == 0
-                && let Some((top, bottom)) = bridge::system_insets()
+            // The keyboard's inset changes between frames, so poll it often while it is up (and
+            // for a moment after): at one read per 60 frames the app kept the keyboard's space
+            // reserved long after it closed, leaving a dead band at the bottom.
+            let was_ime = insets::current().4 > 0.0;
+            if n % if was_ime { 2 } else { 10 } == 0
+                && let Some((left, top, right, bottom, ime)) = bridge::system_insets()
             {
-                insets::refresh(top, bottom);
+                let changed = (insets::current().4 - ime).abs() > 0.5;
+                insets::refresh(left, top, right, bottom, ime);
+                if changed {
+                    // Without this the layout keeps the old inset until something else repaints.
+                    ctx.request_repaint();
+                }
             }
-            let ime_wanted = ctx.output(|o| o.ime.is_some());
-            if OVERLAY.load(Ordering::SeqCst) && ime_wanted && n % 30 == 0 {
-                bridge::ime_show();
+            if n % 30 == 0
+                && let Some((name, bytes, uri)) = bridge::inbound_share()
+            {
+                if let Some(cached) = cache_inbound_presentation(&name, &bytes, uri) {
+                    self.intake_sender.open(vec![cached]);
+                } else {
+                    self.intake_sender.dropped(vec![DroppedFile {
+                        path: None,
+                        name,
+                        bytes: Some(Arc::from(bytes)),
+                    }]);
+                }
             }
             self.ime_poll_overlay(&ctx);
             self.track_long_press(&ctx);
@@ -515,6 +702,9 @@ static IME_COMMIT: AtomicBool = AtomicBool::new(false);
 impl DeckAndroidApp {
     fn ime_poll_overlay(&self, ctx: &egui::Context) {
         let ime_active = ctx.output(|o| o.ime.is_some());
+        // The editor drops its side panes while the keyboard covers the screen.
+        let (_, _, _, _, ime_dp) = insets::current();
+        deckcraft_ui_egui::set_ime_up(ime_active || ime_dp > 0.0);
         if ime_active && !OVERLAY.load(Ordering::SeqCst) {
             bridge::ime_focus("");
             *IME_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = String::new();
@@ -546,10 +736,6 @@ impl DeckAndroidApp {
 
     fn track_long_press(&self, ctx: &egui::Context) {
         let editing = ctx.output(|o| o.ime.is_some());
-        if !editing {
-            *LONG_PRESS.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            return;
-        }
         let mut tracked = LONG_PRESS.lock().unwrap_or_else(|e| e.into_inner());
         ctx.input(|i| {
             for e in &i.events {
@@ -576,8 +762,17 @@ impl DeckAndroidApp {
         if let Some((_, pos, t0)) = tracked.as_ref()
             && t0.elapsed().as_millis() >= LONG_PRESS_MS
         {
-            *DOUBLE_CLICK.lock().unwrap_or_else(|e| e.into_inner()) = Some(*pos);
+            if editing {
+                *DOUBLE_CLICK.lock().unwrap_or_else(|e| e.into_inner()) = Some(*pos);
+            } else {
+                *RIGHT_CLICK.lock().unwrap_or_else(|e| e.into_inner()) = Some(*pos);
+            }
             *tracked = None;
+        } else if let Some((_, _, t0)) = tracked.as_ref() {
+            // A motionless finger emits no further touch events, so ask for the frame that will
+            // cross the long-press deadline; without it the press never fires.
+            let left = LONG_PRESS_MS.saturating_sub(t0.elapsed().as_millis());
+            ctx.request_repaint_after(std::time::Duration::from_millis(left as u64 + 8));
         }
     }
 
@@ -586,34 +781,54 @@ impl DeckAndroidApp {
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(active) = st.active.take() {
                 let id = match active {
-                    ActivePick::Open(id) | ActivePick::Save { id, .. } => id,
+                    ActivePick::Open { id, .. } | ActivePick::Save { id, .. } => id,
                 };
                 st.pending_order.retain(|(pid, _)| *pid != id);
                 st.answers.insert(id.0, Picked::Cancelled);
             }
             return;
         }
-        if let Some((name, bytes)) = bridge::take_open() {
+        if let Some((name, bytes, uri)) = bridge::take_open() {
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(ActivePick::Open(id)) = st.active.take() {
+            if let Some(ActivePick::Open { id, purpose }) = st.active.take() {
                 st.pending_order.retain(|(pid, _)| *pid != id);
-                st.answers.insert(id.0, Picked::Contents(vec![(name, bytes)]));
+                let is_media = purpose.contains("picture")
+                    || purpose.contains("image")
+                    || purpose.contains("audio")
+                    || purpose.contains("video");
+                if !is_media && let Some(cached) = cache_inbound_presentation(&name, &bytes, uri) {
+                    st.answers.insert(id.0, Picked::Paths(vec![cached]));
+                } else {
+                    st.answers.insert(id.0, Picked::Contents(vec![(name, bytes)]));
+                }
             } else {
                 drop(st);
-                self.intake_sender.dropped(vec![DroppedFile {
-                    path: None,
-                    name,
-                    bytes: Some(Arc::from(bytes)),
-                }]);
+                if let Some(cached) = cache_inbound_presentation(&name, &bytes, uri) {
+                    self.intake_sender.open(vec![cached]);
+                } else {
+                    self.intake_sender.dropped(vec![DroppedFile {
+                        path: None,
+                        name,
+                        bytes: Some(Arc::from(bytes)),
+                    }]);
+                }
             }
             return;
         }
         if let Some(uri) = bridge::take_create_uri() {
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(ActivePick::Save { id, library }) = st.active.take() {
+            if let Some(ActivePick::Save {
+                id,
+                library,
+                record_saf: save_saf,
+            }) = st.active.take()
+            {
                 st.pending_order.retain(|(pid, _)| *pid != id);
                 match std::fs::read(&library) {
                     Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
+                        if save_saf {
+                            record_saf(&library, uri);
+                        }
                         st.answers.insert(
                             id.0,
                             Picked::Saved {
@@ -639,27 +854,65 @@ impl DeckAndroidApp {
         } else {
             egui::Color32::WHITE
         };
-        let (top_dp, bottom_dp) = insets::current();
-        let zoom = if insets::is_tablet() { 1.05 } else { TOUCH_ZOOM };
-        let frame = egui::Frame::NONE.fill(bar);
-        egui::Panel::top("deck_android_safe_top")
-            .exact_size(top_dp / zoom)
-            .frame(frame)
-            .show_separator_line(false)
-            .resizable(false)
-            .show(ui, |_ui| {});
-        egui::Panel::bottom("deck_android_safe_bottom")
-            .exact_size(bottom_dp / zoom)
-            .frame(frame)
-            .show_separator_line(false)
-            .resizable(false)
-            .show(ui, |_ui| {});
+        let (left_dp, top_dp, right_dp, bottom_dp, ime_dp) = insets::current();
+        // dp -> egui points. Never divide by the app's own theme scale (`ui_scale`) or by the
+        // user's interface-size preference: neither describes display density.
+        let scale = (ui.ctx().pixels_per_point() / insets::display_scale().unwrap_or(1.0)).max(0.1);
+        let (l, t, r, b) = (
+            left_dp / scale,
+            top_dp / scale,
+            right_dp / scale,
+            (bottom_dp + ime_dp) / scale,
+        );
+        // `egui::Panel` only advances the parent's cursor; `AppShell` lays out from
+        // `ui.max_rect()`, so panels alone left the system bars overlapping the UI. Paint the
+        // safe areas, then hand the app the rect that is actually free.
+        let full = ui.max_rect();
+        let safe = egui::Rect::from_min_max(
+            egui::pos2(full.min.x + l, full.min.y + t),
+            egui::pos2(full.max.x - r, full.max.y - b),
+        );
+        if safe.width() <= 1.0 || safe.height() <= 1.0 {
+            return;
+        }
+        let painter = ui.painter();
+        if t > 0.0 {
+            painter.rect_filled(egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, safe.min.y)), 0.0, bar);
+        }
+        if b > 0.0 {
+            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(full.min.x, safe.max.y), full.max), 0.0, bar);
+        }
+        if l > 0.0 {
+            painter.rect_filled(egui::Rect::from_min_max(full.min, egui::pos2(safe.min.x, full.max.y)), 0.0, bar);
+        }
+        if r > 0.0 {
+            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(safe.max.x, full.min.y), full.max), 0.0, bar);
+        }
+        ui.set_clip_rect(safe);
+    }
+
+    /// The rect left free by the system bars, in egui points.
+    fn safe_rect(&self, ui: &egui::Ui) -> egui::Rect {
+        let (left_dp, top_dp, right_dp, bottom_dp, ime_dp) = insets::current();
+        let scale = (ui.ctx().pixels_per_point() / insets::display_scale().unwrap_or(1.0)).max(0.1);
+        let full = ui.max_rect();
+        egui::Rect::from_min_max(
+            egui::pos2(full.min.x + left_dp / scale, full.min.y + top_dp / scale),
+            egui::pos2(
+                full.max.x - right_dp / scale,
+                full.max.y - (bottom_dp + ime_dp) / scale,
+            ),
+        )
     }
 }
 
 #[cfg(not(target_os = "android"))]
 impl DeckAndroidApp {
     fn apply_mobile_chrome(&self, _ctx: &egui::Context, _ui: &mut egui::Ui) {}
+
+    fn safe_rect(&self, ui: &egui::Ui) -> egui::Rect {
+        ui.max_rect()
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -739,6 +992,31 @@ fn inject_double_click(raw: &mut egui::RawInput) {
 }
 
 #[cfg(target_os = "android")]
+fn inject_right_click(raw: &mut egui::RawInput) {
+    let Some(pos) = RIGHT_CLICK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+    else {
+        return;
+    };
+    use egui::{Event, Modifiers, PointerButton};
+    raw.events.push(Event::PointerMoved(pos));
+    raw.events.push(Event::PointerButton {
+        pos,
+        button: PointerButton::Secondary,
+        pressed: true,
+        modifiers: Modifiers::default(),
+    });
+    raw.events.push(Event::PointerButton {
+        pos,
+        button: PointerButton::Secondary,
+        pressed: false,
+        modifiers: Modifiers::default(),
+    });
+}
+
+#[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
     static STARTED: AtomicBool = AtomicBool::new(false);
@@ -746,6 +1024,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::process::exit(0);
     }
     insets::init(&app);
+    deckcraft_ui_egui::set_touch_ui(true);
     deckcraft_ui_egui::set_tablet_ui(insets::is_tablet());
     bridge::init(&app);
     if let Some(home) = app.internal_data_path() {
@@ -760,20 +1039,31 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::fs::create_dir_all(&dir).ok();
         LIB_DIR.set(dir).ok();
     }
-    if let Some((name, bytes)) = bridge::inbound_share() {
+    if let Some((name, bytes, uri)) = bridge::inbound_share() {
         EARLY_SHARES
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .push((name, bytes));
+            .push((name, bytes, uri));
     }
     let options = eframe::NativeOptions {
         android_app: Some(app),
+        // wgpu by default; RUSTINA_GLES=1 forces GLES for devices whose Vulkan driver is broken
+        // (also how the app runs on emulators, which have no working Vulkan).
+        renderer: if std::env::var_os("RUSTINA_GLES").is_some() || bridge::prop_gles() {
+            eframe::Renderer::Glow
+        } else {
+            eframe::Renderer::Wgpu
+        },
         ..Default::default()
     };
-    let _ = eframe::run_native(
-        "DeckCraft",
+    // Logged, not discarded: a failed start otherwise exits 0 and looks like a clean quit.
+    let started = eframe::run_native(
+        "Rustina Slides",
         options,
         Box::new(|cc| Ok(Box::new(DeckAndroidApp::new(cc)))),
     );
+    if let Err(e) = started {
+        log::error!("run_native failed: {e}");
+    }
     std::process::exit(0);
 }

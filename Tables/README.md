@@ -6,7 +6,7 @@
 
 [← Rustina Office](../README.md) · [English](README.md) · [فارسی](#فارسی)
 
-![Platform: Android 10+](https://img.shields.io/badge/Android-10%2B%20(arm64)-3ddc84?style=flat-square&logo=android&logoColor=white)
+![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%7C%20v7a%20%7C%20x86__64%20%7C%20x86%20%7C%20Universal)-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
 </div>
@@ -15,9 +15,10 @@
 
 Rustina Tables is the spreadsheet app of the [Rustina Office](../README.md) suite: a native Android
 app with the desktop ribbon, the desktop dialogs and every desktop option, laid out for a touch
-screen. `.xlsx` is the native format, so your workbooks are the same files you use on the computer.
+screen (and switching automatically to desktop layout on 8+ inch tablets). `.xlsx` is the native
+format, so your workbooks are the same files you use on the computer.
 
-> The Android app is *Rustina Tables*, package `net.craftsuite.gridcraft`; the source is
+> The Android app is *Rustina Tables*, package `com.rustina.office.tables`; the source is
 > `gridcraft/` and its Android shell `grid-android/`.
 
 <table>
@@ -32,10 +33,9 @@ screen. `.xlsx` is the native format, so your workbooks are the same files you u
 The **File page** the app opens on is the same on all three apps and is shown in the
 [Rustina Office README](../README.md).
 
-**First release** — hit a bug? [Open an issue](https://github.com/RustinaCo/Office/issues) with what you did, your phone model and your Android version, and it gets fixed quickly.
+**Bug reports & feedback** — hit a bug? [Open an issue](https://github.com/RustinaCo/Office/issues) with what you did, your phone model and your Android version, and it gets fixed quickly.
 
-**Download:** [`apk/Rustina-Tables-1.0.2.apk`](https://github.com/RustinaCo/Office/raw/v1.0.3/apk/Rustina-Tables-1.0.2.apk) — Android 10 (API 29) or
-newer, arm64. Or build it yourself ([below](#building)).
+**Download (`v1.4.0`):** [Rustina Tables `arm64-v8a` *(Recommended)*](https://github.com/RustinaCo/Office/releases/download/v1.4.0/Rustina-Tables-arm64-v8a.apk) · [All Architectures (`v7a` / `Universal` / `x86_64` / `x86`)](https://github.com/RustinaCo/Office/releases/tag/v1.4.0) — Android 7.0 (API 24) through Android 15+. Or build it yourself ([below](#building)).
 
 ## What it does
 
@@ -91,8 +91,7 @@ font list.
 
 ## Notes worth knowing
 
-- **Android 10 (API 29) or newer, arm64.** The APK is signed for sideloading; there is no Play Store
-  version.
+- **Android 7.0 (API 24) through Android 15+** — builds available for `arm64-v8a` (recommended), `armeabi-v7a`, `universal`, `x86_64`, and `x86`. Signed for sideloading; no Play Store or internet permissions required.
 - **The app only sees the files you hand it** through Android's file picker — which includes cloud
   providers (Google Drive, OneDrive, Dropbox, Nextcloud, a NAS…), so a workbook that lives in your
   laptop's synced folder can be opened and saved from anywhere.
@@ -107,16 +106,16 @@ font list.
 
 ```bash
 cargo install cargo-apk
-rustup target add aarch64-linux-android
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 
 cd grid-android
 export ANDROID_HOME=$HOME/Android/Sdk
-export ANDROID_NDK_ROOT=$HOME/Android/Sdk/ndk/<version>
-cargo apk2 build --lib --release          # cargo-apk ≥ 0.10; older: cargo apk build
+export ANDROID_NDK_HOME=$HOME/Android/Sdk/ndk/<version>
+cargo apk2 build --lib --release --target aarch64-linux-android
 ```
 
-The APK lands in `grid-android/target/release/apk/`. Package `net.craftsuite.gridcraft`, label
-*Rustina Tables*, minSdk 29, targetSdk 35.
+The APK lands in `grid-android/target/release/apk/`. Package `com.rustina.office.tables`, label
+*Rustina Tables*, minSdk 24, targetSdk 35.
 
 - `gridcraft/` — the app (engine, calculation, XLSX I/O, renderer, UI)
 - `grid-android/` — the Android shell
@@ -125,9 +124,10 @@ The APK lands in `grid-android/target/release/apk/`. Package `net.craftsuite.gri
 ## Credits and license
 
 Rustina Tables is the [ArtCraft team](https://getartcraft.com/)'s open-source **GridCraft** — engine,
-calculation engine, XLSX support and 99% of everything above — with the Android shell and the phone
-work added here. Thank you, ArtCraft. MIT OR Apache-2.0; the licence texts are in `gridcraft/`, and
-[`../CREDITS.md`](../CREDITS.md) has the full story. Fonts are OFL, listed in `fonts/ATTRIBUTION.md`.
+calculation engine, XLSX support and 99% of everything above — with the Android shell, touch gestures,
+and tablet desktop mode added here. Thank you, ArtCraft. MIT OR Apache-2.0; the licence texts are in
+`gridcraft/`, and [`../CREDITS.md`](../CREDITS.md) has the full story. Fonts are OFL, listed in
+`fonts/ATTRIBUTION.md`.
 
 Microsoft and Excel are trademarks of Microsoft Corporation. This is an independent, clean-room
 implementation, not affiliated with or endorsed by Microsoft.
@@ -137,15 +137,15 @@ implementation, not affiliated with or endorsed by Microsoft.
 ## فارسی
 
 **Rustina Tables** صفحه‌گستردهٔ اندرویدی مجموعهٔ رستینا آفیس است: همان ریبون و تنظیمات نسخهٔ کامپیوتری،
-چیده‌شده برای صفحهٔ لمسی.
+چیده‌شده برای صفحهٔ لمسی (و در تبلت‌های بالای ۸ اینچ با ظاهر کامل دسکتاپ).
 
-- `xlsx` و `csv` را باز و ذخیره می‌کند (`xls` فقط مقدار، فرمول و قالب عددی) و `pdf` می‌سازد.
-- بیش از ۵۰۰ تابع، آرایه‌های پویا، جدول، PivotTable، ۱۷ نوع نمودار، قالب‌بندی شرطی و…
+- فایل‌های `xlsx`، `xlsm`، `csv` و `tsv` را باز و ذخیره می‌کند (`xls` و `ods` فقط خواندن و ایمپورت) و خروجی `pdf` می‌سازد.
+- بیش از ۵۰۰ تابع، آرایه‌های پویا، جدول، PivotTable، ۱۷ نوع نمودار، قالب‌بندی شرطی، Fill Handle لمسی و دکمهٔ تغییر حالت پیمایش/انتخاب محدوده در نوار پایین.
 - روی گوشی با **File** باز می‌شود؛ هر مقصد صفحهٔ خودش را دارد و **Back** به لیست برمی‌گردد.
 - **Back** اندروید اول کیبورد، بعد صفحه، و در صورت تغییر ذخیره‌نشده **ذخیره / ذخیره نکن / لغو**.
-- **ذخیرهٔ خودکار** پس از اولین ذخیره واقعاً کار می‌کند.
+- **ذخیرهٔ خودکار** پس از اولین ذخیره واقعاً کار می‌کند و فایل اصلی را هم به‌روز می‌کند.
 - ۲۲ فونت فارسی/عربی با مجوز باز همراه برنامه؛ فونت‌های تجاری را با **افزودن فونت…** خودت اضافه کن.
-- اندروید ۱۰ یا بالاتر، arm64.
+- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در ۵ نسخهٔ مختلف (`arm64-v8a` پیشنهادی).
 
 با تشکر از **تیم ArtCraft** سازندگان متن‌باز GridCraft. مجوز MIT.
 

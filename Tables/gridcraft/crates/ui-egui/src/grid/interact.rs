@@ -1261,11 +1261,46 @@ pub(super) fn paint_freeze_handles(p: &Painter, geo: &Geo, sh: &Sheet, drag: &Dr
     }
 }
 
+/// Returns true when a touch press at `p` (sheet-mirrored coords) landed on a
+/// grid manipulation handle or active selection/draw mode that expects 1-finger drag.
+pub(super) fn touch_hits_manipulation_target(app: &SheetApp, geo: &Geo, sh: &Sheet, p: Pos2) -> bool {
+    if !app.session.draw_tool.is_empty() {
+        return true;
+    }
+    if app.grid.selection_mode != SelectionMode::Off && geo.in_cells(p) {
+        return true;
+    }
+    let (freeze_cols, freeze_rows) = freeze_handles(geo);
+    if freeze_cols.expand(10.0).contains(p) || freeze_rows.expand(10.0).contains(p) {
+        return true;
+    }
+    let in_col_header = p.y < geo.cells.top() && p.y >= geo.head_top() && p.x >= geo.cells.left();
+    let in_row_header = p.x < geo.cells.left() && p.x >= geo.head_left() && p.y >= geo.cells.top();
+    if in_col_header || in_row_header {
+        return true;
+    }
+    if crate::chartview::selected_rotate(app, geo, sh, p).is_some()
+        || object_under(app, geo, sh, p).is_some()
+        || crate::chartview::chart_data_handle(app, geo, sh, p).is_some()
+    {
+        return true;
+    }
+    if let Some(d) = app.session.active() {
+        let cur = geo.range_rect(sh, d.selection.current());
+        let handle = Rect::from_center_size(cur.right_bottom(), vec2(36.0, 36.0));
+        if handle.contains(p) {
+            return true;
+        }
+    }
+    false
+}
+
 pub(super) fn col_edge(geo: &Geo, sh: &Sheet, x: f32) -> Option<(u32, f32)> {
+    let tol = if cfg!(target_os = "android") { 12.0 } else { 4.0 };
     let c = geo.col_at(sh, x);
     for cc in [c, c.saturating_sub(1)] {
         let edge = geo.x(sh, cc) + sh.col_width(cc) * geo.z;
-        if (x - edge).abs() <= 4.0 {
+        if (x - edge).abs() <= tol {
             return Some((cc, edge));
         }
     }
@@ -1273,10 +1308,11 @@ pub(super) fn col_edge(geo: &Geo, sh: &Sheet, x: f32) -> Option<(u32, f32)> {
 }
 
 pub(super) fn row_edge(geo: &Geo, sh: &Sheet, y: f32) -> Option<(u32, f32)> {
+    let tol = if cfg!(target_os = "android") { 10.0 } else { 3.0 };
     let r = geo.row_at(sh, y);
     for rr in [r, r.saturating_sub(1)] {
         let edge = geo.y(sh, rr) + sh.row_height(rr) * geo.z;
-        if (y - edge).abs() <= 3.0 {
+        if (y - edge).abs() <= tol {
             return Some((rr, edge));
         }
     }

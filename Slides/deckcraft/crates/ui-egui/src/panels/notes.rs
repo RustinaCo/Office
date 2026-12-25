@@ -97,9 +97,15 @@ pub(crate) fn pane_body(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
     let index = st.selection.slide;
     let Some(slide) = st.current_slide() else { return };
     let body = slide.notes.clone();
-    let lang = notes_lang(slide).unwrap_or_else(|| "en-US".into());
     let mut notes = to_notes(&body);
     let plain = notes.plain();
+    let lang = notes_lang(slide).unwrap_or_else(|| {
+        if plain.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+            "fa-IR".into()
+        } else {
+            "en-US".into()
+        }
+    });
     // PLAN: plan error: BodyCx exposes no enclosing container Inner::settle hook for pane mutations and request drains
     // All candidates keep their original indices; the editor hides the live caret's flag in paint.
     // PLAN: assumed Squiggles::notes(&str, &str, Option<usize>) -> Vec<(usize, usize)> (canvas-w12)

@@ -7,19 +7,30 @@ use crate::SlideApp;
 
 /// Product information shared by every opening of About.
 fn about_info(show_community: bool) -> AboutInfo {
+    let app_name = if cfg!(target_os = "android") { "Rustina Slides" } else { crate::flavor::app_name() };
+    let version = if cfg!(target_os = "android") { env!("CARGO_PKG_VERSION") } else { &build_version() };
     let info = AboutInfo::new(
-        crate::flavor::app_name(),
+        app_name,
         format!(
             "{}\n{}",
             tl!("Presentations and slide shows, rebuilt from scratch in pure Rust."),
             tl!("An open-source, clean-room project. Not affiliated with Microsoft.")
         ),
-        build_version(),
+        version.to_string(),
     )
-    .mark(AboutImage::svg(crate::flavor::app_name(), include_bytes!("../../../../assets/app-icon/deckcraft-mark.svg")));
-    let info = if show_community { info.community(AboutLink::new(tl!("Join our community on Discord"), links::DISCORD)) } else { info };
-    info.links([AboutLink::new("getartcraft.com/apps/deckcraft", links::APP_PAGE), AboutLink::new(tl!("Source on GitHub"), links::GITHUB)])
-        .built_with(tl!("MIT OR Apache-2.0 · © 2026 ArtCraft Team and the DeckCraft contributors"))
+    .mark(AboutImage::svg(app_name, include_bytes!("../../../../assets/app-icon/deckcraft-mark.svg")));
+    let info = if show_community && !cfg!(target_os = "android") {
+        info.community(AboutLink::new(tl!("Join our community on Discord"), links::DISCORD))
+    } else {
+        info
+    };
+    if cfg!(target_os = "android") {
+        info.links([AboutLink::new(tl!("Source on GitHub"), "https://github.com/RustinaCo/Office")])
+            .built_with(tl!("MIT OR Apache-2.0 · Rustina Slides (built on clean-room DeckCraft)"))
+    } else {
+        info.links([AboutLink::new("getartcraft.com/apps/deckcraft", links::APP_PAGE), AboutLink::new(tl!("Source on GitHub"), links::GITHUB)])
+            .built_with(tl!("MIT OR Apache-2.0 · © 2026 ArtCraft Team and the DeckCraft contributors"))
+    }
 }
 
 /// "Version X.Y.Z", with the build of [`build_version`].

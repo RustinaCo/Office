@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="Write/word-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Write">&nbsp;&nbsp;
-<img src="Tables/grid-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Tables">&nbsp;&nbsp;
-<img src="Slides/deck-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Slides">
+<img src="Write/word-android/android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Write">&nbsp;&nbsp;
+<img src="Tables/grid-android/android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Tables">&nbsp;&nbsp;
+<img src="Slides/deck-android/android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Slides">
 
 # Rustina Office `v1.3.0`
 
@@ -21,6 +21,21 @@
 
 > **No cloud lock-in. No forced logins. No subscriptions. No bloat.**
 > Rustina Office compiles native Rust document, spreadsheet, and presentation engines directly to Android (`aarch64`, `armv7`, `x86_64`, `x86`) so you get **real Microsoft Office (`.docx`, `.xlsx`, `.pptx`) compatibility** in a **15–37 MB** offline package.
+
+---
+
+## What Rustina Office Gives You
+
+| App | Replaces | Opens & Saves | Built for |
+|---|---|---|---|
+| **Rustina Write** | Microsoft Word | `.docx`, `.doc`, `.rtf`, `.txt` | Writers, students, typists, reports and theses |
+| **Rustina Tables** | Microsoft Excel | `.xlsx`, `.xls`, `.csv` | Accountants, analysts, formulas, charts, pivot tables |
+| **Rustina Slides** | Microsoft PowerPoint | `.pptx`, `.ppt` | Presentations, lectures, pitch decks |
+
+A free, open-source, **offline Microsoft Office alternative for Android** — a Word processor,
+an Excel-compatible spreadsheet editor and a PowerPoint-compatible presentation app in three
+small APKs. No account, no ads, no subscription, no internet permission. Full right-to-left
+and Persian/Arabic text support.
 
 ---
 

@@ -271,10 +271,10 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
                 ui.min_rect().left()
             });
             // Centred title, cut with "…" so it never runs under the controls on either side.
-            if !narrow {
-                let title = app.session.active().map(|d| d.display_title()).unwrap_or_default();
-                let dirty = app.session.active().is_some_and(|d| d.is_dirty());
-                let max_w = title_max_width(rect.center().x, left_end, right.inner);
+            let title = app.session.active().map(|d| d.display_title()).unwrap_or_default();
+            let dirty = app.session.active().is_some_and(|d| d.is_dirty());
+            let max_w = title_max_width(rect.center().x, left_end, right.inner);
+            if max_w >= 28.0 {
                 paint_title(ui, rect.center(), &title, dirty, max_w, t.text);
             }
         });

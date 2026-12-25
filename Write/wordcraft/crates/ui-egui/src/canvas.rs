@@ -189,6 +189,11 @@ pub struct CanvasState {
     pub(crate) read_first_visible: Option<Pos>,
     /// A text-selection drag is in progress.
     dragging: bool,
+    /// Pending 1-finger touch scroll state (`press` -> `drag` -> `release`).
+    pub(crate) touch_pan_start: Option<Pos2>,
+    pub(crate) touch_pan_last: Option<Pos2>,
+    pub(crate) touch_pan_scrolled: bool,
+    pub(crate) touch_scroll_delta: (f64, f64),
     /// Alt+drag: where the column (block) selection started (page, x, y) and its last end.
     column_drag: Option<((usize, f32, f32), (usize, f32, f32))>,
     /// The first press of the current run of presses moved header/footer editing into another
@@ -488,6 +493,10 @@ impl Default for CanvasState {
             web_force_reflow: false,
             read_first_visible: None,
             dragging: false,
+            touch_pan_start: None,
+            touch_pan_last: None,
+            touch_pan_scrolled: false,
+            touch_scroll_delta: (0.0, 0.0),
             column_drag: None,
             hf_press_switched: false,
             unit_drag: None,
@@ -1057,6 +1066,12 @@ fn show_pages(app: &mut WordApp, ui: &mut Ui, layout: &Arc<DocLayout>, full: Rec
 
     // The scroll position the body asked for takes effect on the state the pass stored.
     let moved_by_user = state.offset.1 - started_at;
+    let touch_pan = std::mem::take(&mut app.canvas.touch_scroll_delta);
+    if touch_pan != (0.0, 0.0) {
+        state.offset.0 += touch_pan.0;
+        state.offset.1 += touch_pan.1;
+        ui.ctx().request_repaint();
+    }
     if fix.delta != (0.0, 0.0) {
         state.offset.0 += fix.delta.0;
         state.offset.1 += fix.delta.1;

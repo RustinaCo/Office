@@ -16,33 +16,52 @@ use winit::platform::android::activity::AndroidApp;
 const FALLBACK_TOP_DP: f32 = 28.0;
 const FALLBACK_BOTTOM_DP: f32 = 48.0;
 
+static LEFT_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 static TOP_BITS: AtomicU32 = AtomicU32::new(FALLBACK_TOP_DP.to_bits());
+static RIGHT_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 static BOTTOM_BITS: AtomicU32 = AtomicU32::new(FALLBACK_BOTTOM_DP.to_bits());
+static IME_BOTTOM_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
+static SCALE_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 static TABLET_8_INCH: AtomicBool = AtomicBool::new(false);
+
+/// The display's dp scale (DisplayMetrics.density), once a JNI read has stored it.
+pub fn display_scale() -> Option<f32> {
+    let scale = f32::from_bits(SCALE_BITS.load(Ordering::Relaxed));
+    (scale.is_finite() && scale > 0.0).then_some(scale)
+}
 
 pub fn is_tablet() -> bool {
     TABLET_8_INCH.load(Ordering::Relaxed)
 }
 
-fn store(top_dp: f32, bottom_dp: f32) {
+fn store(left_dp: f32, top_dp: f32, right_dp: f32, bottom_dp: f32, ime_dp: f32) {
+    LEFT_BITS.store(left_dp.to_bits(), Ordering::Relaxed);
     TOP_BITS.store(top_dp.to_bits(), Ordering::Relaxed);
+    RIGHT_BITS.store(right_dp.to_bits(), Ordering::Relaxed);
     BOTTOM_BITS.store(bottom_dp.to_bits(), Ordering::Relaxed);
+    IME_BOTTOM_BITS.store(ime_dp.to_bits(), Ordering::Relaxed);
 }
 
-/// Current insets in dp (== egui points once eframe applies the device scale).
-pub fn current() -> (f32, f32) {
+/// Current insets in dp `(left, top, right, bottom, ime_bottom)`.
+pub fn current() -> (f32, f32, f32, f32, f32) {
     (
+        f32::from_bits(LEFT_BITS.load(Ordering::Relaxed)),
         f32::from_bits(TOP_BITS.load(Ordering::Relaxed)),
+        f32::from_bits(RIGHT_BITS.load(Ordering::Relaxed)),
         f32::from_bits(BOTTOM_BITS.load(Ordering::Relaxed)),
+        f32::from_bits(IME_BOTTOM_BITS.load(Ordering::Relaxed)),
     )
 }
 
-/// Live refresh from the already-running activity (called every ~60 frames).
-/// Startup runs before the decor view is attached, so the one-shot `init`
-/// can see null insets; this re-query converges once the window is live.
-pub fn refresh(top_dp: f32, bottom_dp: f32) {
-    if top_dp > 0.0 && top_dp < 200.0 && bottom_dp >= 0.0 && bottom_dp < 200.0 {
-        store(top_dp, bottom_dp);
+/// Live refresh from the already-running activity (called periodically / when insets change).
+pub fn refresh(left_dp: f32, top_dp: f32, right_dp: f32, bottom_dp: f32, ime_dp: f32) {
+    if (0.0..200.0).contains(&left_dp)
+        && (0.0..200.0).contains(&top_dp)
+        && (0.0..200.0).contains(&right_dp)
+        && (0.0..200.0).contains(&bottom_dp)
+        && (0.0..900.0).contains(&ime_dp)
+    {
+        store(left_dp, top_dp, right_dp, bottom_dp, ime_dp);
     }
 }
 
@@ -50,7 +69,7 @@ pub fn refresh(top_dp: f32, bottom_dp: f32) {
 pub fn init(app: &AndroidApp) {
     let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) };
     let activity_raw = app.activity_as_ptr() as jni::sys::jobject;
-    let outcome: Result<Option<(f32, f32)>, jni::errors::Error> =
+    let outcome: Result<Option<(f32, f32, f32, f32)>, jni::errors::Error> =
         vm.attach_current_thread(|env: &mut Env| {
             let activity = unsafe { JObject::from_raw(env, activity_raw) };
             let found =
@@ -61,16 +80,16 @@ pub fn init(app: &AndroidApp) {
             Ok(found)
         });
     match outcome {
-        Ok(Some((top, bottom))) => {
-            eprintln!("deck-android: system insets {top:.1}dp top, {bottom:.1}dp bottom");
-            store(top, bottom);
+        Ok(Some((left, top, right, bottom))) => {
+            eprintln!("deck-android: system insets L={left:.1} T={top:.1} R={right:.1} B={bottom:.1}");
+            store(left, top, right, bottom, 0.0);
         }
         _ => eprintln!("deck-android: inset query failed, using fallback dp"),
     }
 }
 
-/// API 30+: decorView.rootWindowInsets.getInsetsIgnoringVisibility(systemBars()).
-fn try_window_insets(env: &mut Env, activity: &JObject) -> Option<(f32, f32)> {
+/// API 30+: decorView.rootWindowInsets.getInsetsIgnoringVisibility(systemBars() | displayCutout()).
+fn try_window_insets(env: &mut Env, activity: &JObject) -> Option<(f32, f32, f32, f32)> {
     let window = env
         .call_method(
             activity,
@@ -112,32 +131,36 @@ fn try_window_insets(env: &mut Env, activity: &JObject) -> Option<(f32, f32)> {
         .ok()?
         .i()
         .ok()?;
+    let cutout = env
+        .call_static_method(&bars_class, jni_str!("displayCutout"), jni_sig!("()I"), &[])
+        .ok()
+        .and_then(|v| v.i().ok())
+        .unwrap_or(0);
     let sys = env
         .call_method(
             &insets,
             jni_str!("getInsetsIgnoringVisibility"),
             jni_sig!("(I)Landroid/graphics/Insets;"),
-            &[JValue::Int(bars)],
+            &[JValue::Int(bars | cutout)],
         )
         .ok()?
         .l()
         .ok()?;
-    let top_px: jint = env
-        .get_field(&sys, jni_str!("top"), jni_sig!("I"))
-        .ok()?
-        .i()
-        .ok()?;
-    let bottom_px: jint = env
-        .get_field(&sys, jni_str!("bottom"), jni_sig!("I"))
-        .ok()?
-        .i()
-        .ok()?;
+    let left_px: jint = env.get_field(&sys, jni_str!("left"), jni_sig!("I")).ok()?.i().ok()?;
+    let top_px: jint = env.get_field(&sys, jni_str!("top"), jni_sig!("I")).ok()?.i().ok()?;
+    let right_px: jint = env.get_field(&sys, jni_str!("right"), jni_sig!("I")).ok()?.i().ok()?;
+    let bottom_px: jint = env.get_field(&sys, jni_str!("bottom"), jni_sig!("I")).ok()?.i().ok()?;
     let density = display_density(env, activity)?;
-    Some((top_px as f32 / density, bottom_px as f32 / density))
+    Some((
+        left_px as f32 / density,
+        top_px as f32 / density,
+        right_px as f32 / density,
+        bottom_px as f32 / density,
+    ))
 }
 
-/// API 29 fallback: android dimens `status_bar_height` / `navigation_bar_height`.
-fn try_dimen_fallback(env: &mut Env, activity: &JObject) -> Option<(f32, f32)> {
+/// API 24-29 fallback: android dimens `status_bar_height` / `navigation_bar_height`.
+fn try_dimen_fallback(env: &mut Env, activity: &JObject) -> Option<(f32, f32, f32, f32)> {
     let resources = env
         .call_method(
             activity,
@@ -181,7 +204,9 @@ fn try_dimen_fallback(env: &mut Env, activity: &JObject) -> Option<(f32, f32)> {
     };
     let density = display_density(env, activity)?;
     Some((
+        0.0,
         px(env, "status_bar_height")? as f32 / density,
+        0.0,
         px(env, "navigation_bar_height")? as f32 / density,
     ))
 }
@@ -212,6 +237,9 @@ fn display_density(env: &mut Env, activity: &JObject) -> Option<f32> {
         .ok()?
         .f()
         .ok()?;
+    if density.is_finite() && density > 0.0 {
+        SCALE_BITS.store(density.to_bits(), Ordering::Relaxed);
+    }
     if let (Ok(w), Ok(h), Ok(xdpi), Ok(ydpi)) = (
         env.get_field(&metrics, jni_str!("widthPixels"), jni_sig!("I"))
             .and_then(|v| v.i()),

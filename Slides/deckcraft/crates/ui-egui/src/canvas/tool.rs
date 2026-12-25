@@ -133,12 +133,13 @@ impl<'a> EngineTool<'a> {
     fn pointer(&mut self, pointer: &ToolPointer, cx: &ToolContext<'_>, kind: PointerKind) {
         let Some(space) = cx.space() else { return };
         let point = space.view.to_doc(pointer.pos);
+        let tol_px = if matches!(pointer.kind, craft::behavior::PointerKind::Touch) { 16.0 } else { 4.0 };
         let event = PointerEvent {
             kind,
             x: point.x,
             y: point.y,
             mods: engine_mods(pointer.mods),
-            tol: 4.0 / space.view.zoom,
+            tol: tol_px / space.view.zoom,
             pressure: match pointer.kind {
                 craft::behavior::PointerKind::Pen | craft::behavior::PointerKind::Touch => Some(pointer.sample.sanitized().pressure),
                 _ => None,

@@ -1,8 +1,8 @@
 [package]
 name = "deckcraft-android"
-version = "1.3.0"
+version = "1.4.0"
 edition = "2024"
-description = "DeckCraft on Android (same engine + egui UI, Android backend)"
+description = "Rustina Slides on Android (pure-Rust presentation editor and player)"
 license = "MIT OR Apache-2.0"
 
 [lib]
@@ -19,7 +19,7 @@ deckcraft-engine = { path = "../deckcraft/crates/engine" }
 deckcraft-ui-egui = { path = "../deckcraft/crates/ui-egui" }
 craft = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", version = "0.1.0", default-features = false, features = ["ui", "platform", "settings", "window"] }
 # Pinned to the exact versions the upstream workspace uses (see deckcraft/Cargo.lock).
-eframe = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321", default-features = false, features = ["default_fonts", "wgpu", "android-native-activity"] }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321", default-features = false, features = ["default_fonts", "wgpu", "glow", "android-native-activity"] }
 egui = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
 winit = { git = "https://github.com/storytold/winit.git", rev = "0dfcec0eb62fda5904137a63a6dd0c3d83295f45" }
 serde_json = "1"
@@ -68,13 +68,28 @@ value = "deckcraft_android"
 actions = ["android.intent.action.MAIN"]
 categories = ["android.intent.category.LAUNCHER"]
 
-# Inbound shares: file manager / browser › Share › PowerPoint opens the file.
+# "Open with" & inbound shares: file managers / browsers / messengers.
 [[package.metadata.android.application.activity.intent_filter]]
-actions = ["android.intent.action.SEND"]
-categories = ["android.intent.category.DEFAULT"]
+actions = ["android.intent.action.VIEW", "android.intent.action.SEND"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
 
 [[package.metadata.android.application.activity.intent_filter.data]]
 mime_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+[[package.metadata.android.application.activity.intent_filter.data]]
+mime_type = "application/vnd.openxmlformats-officedocument.presentationml.slideshow"
+
+[[package.metadata.android.application.activity.intent_filter.data]]
+mime_type = "application/vnd.openxmlformats-officedocument.presentationml.template"
+
+[[package.metadata.android.application.activity.intent_filter.data]]
+mime_type = "application/vnd.ms-powerpoint"
+
+[[package.metadata.android.application.activity.intent_filter.data]]
+mime_type = "application/zip"
+
+[[package.metadata.android.application.activity.intent_filter.data]]
+mime_type = "application/octet-stream"
 
 [[package.metadata.android.application.activity.intent_filter.data]]
 mime_type = "text/plain"

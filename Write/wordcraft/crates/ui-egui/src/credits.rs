@@ -100,6 +100,15 @@ fn about_text(identity: crate::os_window::LaunchIdentity, commit: Option<&str>) 
 }
 
 fn about_info_for(identity: crate::os_window::LaunchIdentity, commit: Option<&str>) -> AboutInfo {
+    if cfg!(target_os = "android") {
+        return AboutInfo::new(
+            "Rustina Write",
+            "A fast, 100% offline, open-source Android word processor powered by Rust and the WordCraft engine.",
+            "1.4.0",
+        )
+        .links([AboutLink::new("github.com/RustinaCo/Office", "https://github.com/RustinaCo/Office")])
+        .built_with("MIT OR Apache-2.0. Rustina Office & WordCraft contributors.");
+    }
     let (name, blurb, version) = about_text(identity, commit);
     if identity == crate::os_window::LaunchIdentity::NightlyV1 {
         return AboutInfo::new(name, blurb, version)

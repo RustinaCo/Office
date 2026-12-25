@@ -18,6 +18,7 @@ public class FilePickerActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(android.R.style.Theme_Translucent_NoTitleBar);
         super.onCreate(savedInstanceState);
         Intent src = getIntent();
         String mode = src == null ? null : src.getStringExtra("mode");

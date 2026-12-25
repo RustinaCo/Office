@@ -261,7 +261,7 @@ pub fn sheet_tabs(app: &mut SheetApp, ui: &mut Ui) {
                 // Without the scroll bar the tabs have the whole bar.
                 _ if !view.show_horizontal_scroll => (bar_width - NEW_SHEET_WIDTH).max(0.0),
                 Some(share) => (bar_width * share - NEW_SHEET_WIDTH).max(0.0),
-                None => (bar_width * 0.6).max(100.0),
+                None => (bar_width * 0.6 - NEW_SHEET_WIDTH).max(80.0),
             };
             // Reveal the selected sheet after navigation or layout changes, but
             // allow browsing other tabs without snapping back on every frame.
@@ -561,8 +561,23 @@ pub fn status_bar(app: &mut SheetApp, ui: &mut Ui) {
                     if !narrow || app.session.mode != gridcraft_engine::Mode::Ready {
                         text(ui, egui::RichText::new(app.ui.language.tr(mode)).font(theme::ui_font(12.5)).color(t.text_dim));
                     }
-                    // F8 / Shift+F8 selection mode.
-                    if let Some(label) = app.grid.selection_mode.status_text() {
+                    if cfg!(target_os = "android") {
+                        let extending = app.grid.selection_mode == crate::grid::SelectionMode::Extend;
+                        let pill_lbl = if extending { "Select: Range" } else { "Touch: Pan" };
+                        let pill_bg = if extending { t.accent } else { t.ribbon_border };
+                        let pill_fg = if extending { t.on_accent } else { t.text };
+                        let btn = egui::Button::new(egui::RichText::new(pill_lbl).font(theme::ui_font(11.5)).color(pill_fg))
+                            .fill(pill_bg)
+                            .corner_radius(4.0);
+                        if ui.add(btn).clicked() {
+                            app.grid.selection_mode = if extending {
+                                crate::grid::SelectionMode::Off
+                            } else {
+                                crate::grid::SelectionMode::Extend
+                            };
+                        }
+                        ui.add_space(6.0);
+                    } else if let Some(label) = app.grid.selection_mode.status_text() {
                         ui.add_space(12.0);
                         text(ui, egui::RichText::new(app.ui.language.tr(label)).font(theme::ui_font(12.5)).color(t.text_dim));
                     }

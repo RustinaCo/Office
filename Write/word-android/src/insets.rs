@@ -16,8 +16,11 @@ use winit::platform::android::activity::AndroidApp;
 const FALLBACK_TOP_DP: f32 = 28.0;
 const FALLBACK_BOTTOM_DP: f32 = 48.0;
 
+static LEFT_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 static TOP_BITS: AtomicU32 = AtomicU32::new(FALLBACK_TOP_DP.to_bits());
+static RIGHT_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 static BOTTOM_BITS: AtomicU32 = AtomicU32::new(FALLBACK_BOTTOM_DP.to_bits());
+static IME_BOTTOM_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 static TABLET_8_INCH: AtomicBool = AtomicBool::new(false);
 
 pub fn is_tablet() -> bool {
@@ -26,16 +29,22 @@ pub fn is_tablet() -> bool {
 /// The display's pixels per dp (egui's native pixels-per-point). 0 = unknown.
 static SCALE_BITS: AtomicU32 = AtomicU32::new(0.0f32.to_bits());
 
-fn store(top_dp: f32, bottom_dp: f32) {
+fn store(left_dp: f32, top_dp: f32, right_dp: f32, bottom_dp: f32, ime_bottom_dp: f32) {
+    LEFT_BITS.store(left_dp.to_bits(), Ordering::Relaxed);
     TOP_BITS.store(top_dp.to_bits(), Ordering::Relaxed);
+    RIGHT_BITS.store(right_dp.to_bits(), Ordering::Relaxed);
     BOTTOM_BITS.store(bottom_dp.to_bits(), Ordering::Relaxed);
+    IME_BOTTOM_BITS.store(ime_bottom_dp.to_bits(), Ordering::Relaxed);
 }
 
-/// Current insets in dp (== egui points once eframe applies the device scale).
-pub fn current() -> (f32, f32) {
+/// Current insets in dp `(left, top, right, bottom, ime_bottom)`.
+pub fn current_all() -> (f32, f32, f32, f32, f32) {
     (
+        f32::from_bits(LEFT_BITS.load(Ordering::Relaxed)),
         f32::from_bits(TOP_BITS.load(Ordering::Relaxed)),
+        f32::from_bits(RIGHT_BITS.load(Ordering::Relaxed)),
         f32::from_bits(BOTTOM_BITS.load(Ordering::Relaxed)),
+        f32::from_bits(IME_BOTTOM_BITS.load(Ordering::Relaxed)),
     )
 }
 
@@ -48,12 +57,20 @@ pub fn display_scale() -> Option<f32> {
     (scale.is_finite() && scale > 0.0).then_some(scale)
 }
 
-/// Live refresh from the already-running activity (called every ~60 frames).
-/// Startup runs before the decor view is attached, so the one-shot `init`
-/// can see null insets; this re-query converges once the window is live.
-pub fn refresh(top_dp: f32, bottom_dp: f32) {
-    if top_dp > 0.0 && top_dp < 200.0 && bottom_dp >= 0.0 && bottom_dp < 200.0 {
-        store(top_dp, bottom_dp);
+/// Live refresh from the already-running activity.
+pub fn refresh(left_dp: f32, top_dp: f32, right_dp: f32, bottom_dp: f32, ime_bottom_dp: f32) {
+    if top_dp >= 0.0
+        && top_dp < 200.0
+        && bottom_dp >= 0.0
+        && bottom_dp < 200.0
+        && left_dp >= 0.0
+        && left_dp < 200.0
+        && right_dp >= 0.0
+        && right_dp < 200.0
+        && ime_bottom_dp >= 0.0
+        && ime_bottom_dp < 900.0
+    {
+        store(left_dp, top_dp, right_dp, bottom_dp, ime_bottom_dp);
     }
 }
 
@@ -74,7 +91,7 @@ pub fn init(app: &AndroidApp) {
     match outcome {
         Ok(Some((top, bottom))) => {
             eprintln!("word-android: system insets {top:.1}dp top, {bottom:.1}dp bottom");
-            store(top, bottom);
+            store(0.0, top, 0.0, bottom, 0.0);
         }
         _ => eprintln!("word-android: inset query failed, using fallback dp"),
     }

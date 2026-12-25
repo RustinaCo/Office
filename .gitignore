@@ -21,3 +21,7 @@ apk/
 *.p12
 keystore.properties
 
+
+# Local signing config (never commit)
+signing.local.toml
+.rustina-keys/

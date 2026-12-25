@@ -129,7 +129,7 @@ fn settings_dir() -> Option<PathBuf> {
 
 enum ActivePick {
     Open(PickId),
-    Save { id: PickId, library: PathBuf },
+    Save { id: PickId, library: PathBuf, record_saf: bool },
 }
 
 struct AndroidFilesState {
@@ -278,11 +278,16 @@ impl Files for AndroidFiles {
                     st.answers.insert(id.0, Picked::Failed(e.to_string()));
                     return id;
                 }
+                let record_saf = !matches!(
+                    ext.as_str(),
+                    "pdf" | "png" | "jpg" | "jpeg" | "html" | "htm"
+                );
                 {
                     let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
                     st.active = Some(ActivePick::Save {
                         id,
                         library: library.clone(),
+                        record_saf,
                     });
                 }
                 bridge::launch_create(mime_for_ext(&ext), &format!("{stem}.{ext}"));
@@ -377,7 +382,7 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
     if filters.iter().any(|f| f.extensions.iter().any(|e| e == "png" || e == "jpg" || e == "jpeg")) {
         return "image/*".into();
     }
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/pdf,image/png,image/jpeg".into()
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/vnd.oasis.opendocument.text,application/rtf,text/markdown,text/plain,application/zip,application/octet-stream".into()
 }
 
 #[cfg(target_os = "android")]
@@ -412,6 +417,10 @@ fn mime_for_ext(ext: &str) -> &'static str {
     match ext {
         "pdf" => "application/pdf",
         "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "doc" => "application/msword",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "rtf" => "application/rtf",
+        "md" => "text/markdown",
         "txt" => "text/plain",
         "html" | "htm" => "text/html",
         "png" => "image/png",
@@ -454,7 +463,9 @@ impl WordAndroidApp {
             if first_run {
                 st.update(|prefs| {
                     prefs.dark_page = true;
-                    prefs.ribbon_collapsed = !tablet;
+                    // Expanded by default: a collapsed ribbon hides every tool, and on a phone
+                    // there is no obvious way back to it.
+                    prefs.ribbon_collapsed = false;
                     if let Some(size) = touch_interface_size() {
                         prefs.interface_size = size;
                     }
@@ -553,6 +564,14 @@ impl eframe::App for WordAndroidApp {
         #[cfg(target_os = "android")]
         {
             self.poll_picker();
+            if let Some((name, _uri, bytes)) = bridge::inbound_share() {
+                self.intake_sender.dropped(vec![DroppedFile {
+                    path: None,
+                    name,
+                    bytes: Some(Arc::from(bytes)),
+                    handle: None,
+                }]);
+            }
             mirror_tick();
         }
         self.app.logic(ctx);
@@ -560,6 +579,14 @@ impl eframe::App for WordAndroidApp {
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        #[cfg(target_os = "android")]
+        for ev in &mut raw.events {
+            if let egui::Event::Key { key, .. } = ev
+                && *key == egui::Key::BrowserBack
+            {
+                *key = egui::Key::Escape;
+            }
+        }
         embed::before_input(ctx, |out| self.app.frame_input(out));
         #[cfg(target_os = "android")]
         {
@@ -573,7 +600,15 @@ impl eframe::App for WordAndroidApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.apply_mobile_chrome(&ctx, ui);
-        self.app.ui(ui);
+        // `egui::Panel` only moves the parent's cursor, but the shell lays out from
+        // `ui.max_rect()`, so the app must be handed the safe rect explicitly.
+        let safe = self.safe_rect(ui);
+        if safe.width() > 1.0 && safe.height() > 1.0 {
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(safe));
+            self.app.ui(&mut inner);
+        } else {
+            self.app.ui(ui);
+        }
         #[cfg(target_os = "android")]
         {
             let dark = ui.style().visuals.dark_mode;
@@ -586,14 +621,17 @@ impl eframe::App for WordAndroidApp {
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            if n % 60 == 0
-                && let Some((top, bottom)) = bridge::system_insets()
+            // Poll the keyboard's inset often while it is up: at one read per 20 frames the app
+            // kept its space reserved after it closed, leaving a dead band at the bottom.
+            let was_ime = insets::current_all().4 > 0.0;
+            if n % if was_ime { 2 } else { 10 } == 0
+                && let Some((l, t, r, b, ime)) = bridge::system_insets()
             {
-                insets::refresh(top, bottom);
-            }
-            let ime_wanted = ctx.output(|o| o.ime.is_some());
-            if OVERLAY.load(Ordering::SeqCst) && ime_wanted && n % 30 == 0 {
-                bridge::ime_show();
+                let changed = (insets::current_all().4 - ime).abs() > 0.5;
+                insets::refresh(l, t, r, b, ime);
+                if changed {
+                    ctx.request_repaint();
+                }
             }
             self.ime_poll_overlay(&ctx);
             self.track_long_press(&ctx);
@@ -611,8 +649,26 @@ impl WordAndroidApp {
     fn ime_poll_overlay(&self, ctx: &egui::Context) {
         let ime_active = ctx.output(|o| o.ime.is_some());
         if ime_active && !OVERLAY.load(Ordering::SeqCst) {
-            bridge::ime_focus("");
-            *IME_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = String::new();
+            // Seed surrounding text context when collapsed at paragraph end so
+            // Gboard Persian ZWNJ/autocorrect and backspace work naturally.
+            let seed = if self.app.session.sel.is_collapsed() {
+                let focus = &self.app.session.sel.focus;
+                self.app
+                    .session
+                    .doc
+                    .para_at(focus)
+                    .filter(|p| focus.off == p.text.len())
+                    .map(|p| {
+                        let chars: Vec<char> = p.text.chars().collect();
+                        let start = chars.len().saturating_sub(120);
+                        chars[start..].iter().collect::<String>()
+                    })
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            bridge::ime_focus(&seed);
+            *IME_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = seed;
             IME_COMMIT.store(false, Ordering::SeqCst);
             OVERLAY.store(true, Ordering::SeqCst);
             return;
@@ -673,6 +729,11 @@ impl WordAndroidApp {
         {
             *DOUBLE_CLICK.lock().unwrap_or_else(|e| e.into_inner()) = Some(*pos);
             *tracked = None;
+        } else if let Some((_, _, t0)) = tracked.as_ref() {
+            // A motionless finger emits no further touch events, so ask for the frame that will
+            // cross the long-press deadline; without it the press never fires.
+            let left = LONG_PRESS_MS.saturating_sub(t0.elapsed().as_millis());
+            ctx.request_repaint_after(std::time::Duration::from_millis(left as u64 + 8));
         }
     }
 
@@ -688,15 +749,43 @@ impl WordAndroidApp {
             }
             return;
         }
-        if let Some((name, bytes)) = bridge::take_open() {
+        if let Some((name, saf_uri, bytes)) = bridge::take_open() {
+            let mut staged_path: Option<PathBuf> = None;
+            if let Some(dir) = LIB_DIR.get() {
+                let _ = std::fs::create_dir_all(dir);
+                let p = Path::new(&name);
+                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("docx");
+                let stem = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .map(sanitize_stem)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "Document".into());
+                let library = unique_path(dir, &stem, ext);
+                if std::fs::write(&library, &bytes).is_ok() {
+                    if let Some(uri) = saf_uri {
+                        let stamp = file_stamp(&library);
+                        *MIRROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mirror {
+                            library: library.clone(),
+                            uri,
+                            stamp,
+                        });
+                    }
+                    staged_path = Some(library);
+                }
+            }
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(ActivePick::Open(id)) = st.active.take() {
                 st.pending_order.retain(|(pid, _)| *pid != id);
-                st.answers.insert(id.0, Picked::Contents(vec![(name, bytes)]));
+                if let Some(path) = staged_path {
+                    st.answers.insert(id.0, Picked::Paths(vec![path]));
+                } else {
+                    st.answers.insert(id.0, Picked::Contents(vec![(name, bytes)]));
+                }
             } else {
                 drop(st);
                 self.intake_sender.dropped(vec![DroppedFile {
-                    path: None,
+                    path: staged_path,
                     name,
                     bytes: Some(Arc::from(bytes)),
                     handle: None,
@@ -706,16 +795,18 @@ impl WordAndroidApp {
         }
         if let Some(uri) = bridge::take_create_uri() {
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(ActivePick::Save { id, library }) = st.active.take() {
+            if let Some(ActivePick::Save { id, library, record_saf }) = st.active.take() {
                 st.pending_order.retain(|(pid, _)| *pid != id);
                 match std::fs::read(&library) {
                     Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
-                        let stamp = file_stamp(&library);
-                        *MIRROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mirror {
-                            library: library.clone(),
-                            uri,
-                            stamp,
-                        });
+                        if record_saf {
+                            let stamp = file_stamp(&library);
+                            *MIRROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mirror {
+                                library: library.clone(),
+                                uri,
+                                stamp,
+                            });
+                        }
                         st.answers.insert(
                             id.0,
                             Picked::Saved {
@@ -735,13 +826,24 @@ impl WordAndroidApp {
         }
     }
 
+    /// The rect left free by the system bars, in egui points.
+    fn safe_rect(&self, ui: &egui::Ui) -> egui::Rect {
+        let (l, t, r, b, ime) = insets::current_all();
+        let scale = (ui.ctx().pixels_per_point() / insets::display_scale().unwrap_or(1.0)).max(0.1);
+        let full = ui.max_rect();
+        egui::Rect::from_min_max(
+            egui::pos2(full.min.x + l / scale, full.min.y + t / scale),
+            egui::pos2(full.max.x - r / scale, full.max.y - (b + ime) / scale),
+        )
+    }
+
     fn apply_mobile_chrome(&self, ctx: &egui::Context, ui: &mut egui::Ui) {
         let bar = if ui.style().visuals.dark_mode {
             egui::Color32::BLACK
         } else {
             egui::Color32::WHITE
         };
-        let (top_dp, bottom_dp) = insets::current();
+        let (left_dp, top_dp, right_dp, bottom_dp, ime_bottom_dp) = insets::current_all();
         let zoom =
             (ctx.pixels_per_point() / insets::display_scale().unwrap_or(TOUCH_DISPLAY_SCALE))
                 .max(0.1);
@@ -753,17 +855,37 @@ impl WordAndroidApp {
             .resizable(false)
             .show(ui, |_ui| {});
         egui::Panel::bottom("word_android_safe_bottom")
-            .exact_size(bottom_dp / zoom)
+            .exact_size((bottom_dp + ime_bottom_dp) / zoom)
             .frame(frame)
             .show_separator_line(false)
             .resizable(false)
             .show(ui, |_ui| {});
+        if left_dp > 0.5 {
+            egui::Panel::left("word_android_safe_left")
+                .exact_size(left_dp / zoom)
+                .frame(frame)
+                .show_separator_line(false)
+                .resizable(false)
+                .show(ui, |_ui| {});
+        }
+        if right_dp > 0.5 {
+            egui::Panel::right("word_android_safe_right")
+                .exact_size(right_dp / zoom)
+                .frame(frame)
+                .show_separator_line(false)
+                .resizable(false)
+                .show(ui, |_ui| {});
+        }
     }
 }
 
 #[cfg(not(target_os = "android"))]
 impl WordAndroidApp {
     fn apply_mobile_chrome(&self, _ctx: &egui::Context, _ui: &mut egui::Ui) {}
+
+    fn safe_rect(&self, ui: &egui::Ui) -> egui::Rect {
+        ui.max_rect()
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -850,6 +972,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::process::exit(0);
     }
     insets::init(&app);
+    wordcraft_ui_egui::set_touch_ui(true);
     wordcraft_ui_egui::set_tablet_ui(insets::is_tablet());
     bridge::init(&app);
     if let Some(home) = app.internal_data_path() {
@@ -864,7 +987,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         std::fs::create_dir_all(&dir).ok();
         LIB_DIR.set(dir).ok();
     }
-    if let Some((name, bytes)) = bridge::inbound_share() {
+    if let Some((name, _uri, bytes)) = bridge::inbound_share() {
         EARLY_SHARES
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -872,12 +995,23 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     }
     let options = eframe::NativeOptions {
         android_app: Some(app),
+        // wgpu by default; RUSTINA_GLES=1 or `setprop debug.rustina.gles 1` forces GLES for
+        // devices whose Vulkan driver is broken (and for emulators, which have no working one).
+        renderer: if std::env::var_os("RUSTINA_GLES").is_some() || bridge::prop_gles() {
+            eframe::Renderer::Glow
+        } else {
+            eframe::Renderer::Wgpu
+        },
         ..Default::default()
     };
-    let _ = eframe::run_native(
-        "WordCraft",
+    // Logged, not discarded: a failed start otherwise exits 0 and looks like a clean quit.
+    let started = eframe::run_native(
+        "Rustina Write",
         options,
         Box::new(|cc| Ok(Box::new(WordAndroidApp::new(cc)))),
     );
+    if let Err(e) = started {
+        log::error!("run_native failed: {e}");
+    }
     std::process::exit(0);
 }

@@ -1,0 +1,11 @@
+# Keeps builds inside this machine's 15 GB RAM and spare disk.
+# debug=0 is the big one: unstripped debuginfo produced a 2.3 GB .so and a 2.4 GB APK.
+[build]
+jobs = 6
+
+[profile.dev]
+debug = 0
+incremental = true
+
+[profile.release]
+debug = 0

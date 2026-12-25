@@ -2,9 +2,9 @@
 
 <div align="center">
 
-<img src="Write/word-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Write">&nbsp;&nbsp;
-<img src="Tables/grid-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Tables">&nbsp;&nbsp;
-<img src="Slides/deck-android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Slides">
+<img src="Write/word-android/android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Write">&nbsp;&nbsp;
+<img src="Tables/grid-android/android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Tables">&nbsp;&nbsp;
+<img src="Slides/deck-android/android/res/mipmap-xxxhdpi/ic_launcher.png" width="84" alt="Rustina Slides">
 
 # رستینا آفیس (Rustina Office) — نسخه `v1.3.0`
 

@@ -460,6 +460,14 @@ impl WordApp {
     /// ([`windows`]), on the web the one window.
     /// A frame that plays input an agent sent runs inside the agent's folders ([`crate::agents`]).
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        // Mobile launch splash, then the start screen, before anything else is drawn.
+        if crate::start::splash(ui) {
+            return;
+        }
+        if crate::start::start_active() {
+            crate::start::show_start(self, ui);
+            return;
+        }
         let roots = self.frame_roots(ui.ctx()).or_else(|| self.pass_roots.clone());
         self.pass_roots = roots.clone();
         wordcraft_engine::file_access::confine(roots.as_ref(), || self.frame_ui(ui));

@@ -128,9 +128,16 @@ pub fn show(app: &mut SheetApp, ui: &mut egui::Ui) {
             view.scroll -= d / z;
         }
     }
-    // A one-finger touch drag or two-finger translation pans the sheet (two-finger pinch zooms above).
+    // A one-finger touch drag pans the sheet unless the gesture started on an
+    // explicit manipulation target (fill handle, object, header resize, draw tool,
+    // or active selection-extend mode); two-finger drag always pans + pinch-zooms.
     if resp.drag_started() && ui.input(|i| i.any_touches()) {
-        app.grid.touch_pan = true;
+        let g = make_geo(app, view.scroll);
+        let origin = ui.input(|i| i.pointer.press_origin()).map(|p| g.mirror_pos(p));
+        let yield_to_grid = origin.is_some_and(|p| super::interact::touch_hits_manipulation_target(app, &g, sh, p));
+        if !yield_to_grid {
+            app.grid.touch_pan = true;
+        }
     }
     if (resp.hovered() || resp.contains_pointer() || app.grid.touch_pan)
         && let Some(mt) = ui.input(|i| i.multi_touch())

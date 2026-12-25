@@ -172,7 +172,11 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
     let qat: Vec<String> = app.session.ribbon.qat().into_iter().map(str::to_string).collect();
     let qat_shown = app.ui.quick_access_toolbar;
     // The collapse state is written through `ui.collapseRibbon`, the one write path, when the strip toggles it.
-    let mut collapsed = app.ui.ribbon_collapsed;
+    // On a short screen (landscape, or the keyboard covering a portrait one) the open ribbon
+    // leaves almost nothing for the document, so it stands down until the user opens it. The
+    // forced state is not written back, so the user's own setting survives the rotation.
+    let tight = crate::tight_height(ui);
+    let mut collapsed = app.ui.ribbon_collapsed || tight;
     let context_open = std::cell::Cell::new(false);
     let out = Ribbon::new(tl!("Ribbon").to_string(), &tabs, Bind::given(app.ui.tab.clone()))
         .trailing(&ends)
@@ -201,7 +205,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
     if !ui.is_sizing_pass() {
         app.chrome.ribbon_context_menu = context_open.get();
     }
-    if collapsed != app.ui.ribbon_collapsed {
+    if !tight && collapsed != app.ui.ribbon_collapsed {
         let _ = app.run("ui.collapseRibbon", json!({}));
     }
     // A click on a tab is reported as `shown`, a pick from the overflow menu as `picked`.

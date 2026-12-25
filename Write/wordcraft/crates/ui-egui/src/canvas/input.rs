@@ -209,13 +209,28 @@ impl CanvasTool for PageTextTool<'_> {
                 return ToolAction::Claimed;
             }
         }
+        let m = pointer.mods;
+        let is_single_touch = pointer.kind == craft::behavior::PointerKind::Touch
+            && pointer.clicks <= 1
+            && !m.shift
+            && !m.alt
+            && !m.ctrl
+            && !m.cmd
+            && !over_text
+            && self.app.canvas.unit_drag.is_none()
+            && self.app.canvas.column_drag.is_none();
+        if is_single_touch {
+            self.app.canvas.touch_pan_start = Some(pointer.pos);
+            self.app.canvas.touch_pan_last = Some(pointer.pos);
+            self.app.canvas.touch_pan_scrolled = false;
+            return ToolAction::Claimed;
+        }
         let ended = || if over_text { ToolAction::Claimed } else { ToolAction::Done };
         let Some((page, x, y, clicks)) = self.pointer_at(pointer.pos, pointer.clicks) else {
             return if over_text { ToolAction::Claimed } else { ToolAction::Ignored };
         };
         let story = self.app.session.sel.focus.story;
         let pp = PagePointer { layout: &layout, page, x, y, story, clicks };
-        let m = pointer.mods;
         let mods = egui::Modifiers { alt: m.alt, ctrl: m.ctrl, shift: m.shift, mac_cmd: false, command: m.cmd };
         if skip_equation_or_outline(self.app, &pp) {
             return ended();
@@ -230,6 +245,16 @@ impl CanvasTool for PageTextTool<'_> {
 
     fn drag(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
         let layout = self.layout.clone();
+        if let Some(start) = self.app.canvas.touch_pan_start {
+            if self.app.canvas.touch_pan_scrolled || start.distance(pointer.pos) > 6.0 {
+                self.app.canvas.touch_pan_scrolled = true;
+                if let Some(prev) = self.app.canvas.touch_pan_last.replace(pointer.pos) {
+                    self.app.canvas.touch_scroll_delta.0 += f64::from(prev.x - pointer.pos.x);
+                    self.app.canvas.touch_scroll_delta.1 += f64::from(prev.y - pointer.pos.y);
+                }
+            }
+            return;
+        }
         if let Some(mut g) = self.app.canvas.object_gesture.take() {
             g.drag(self.app, &layout, self.body, pointer, cx);
             self.app.canvas.object_gesture = Some(g);
@@ -246,6 +271,26 @@ impl CanvasTool for PageTextTool<'_> {
 
     fn release(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
         let layout = self.layout.clone();
+        if self.app.canvas.touch_pan_start.take().is_some() {
+            self.app.canvas.touch_pan_last = None;
+            let scrolled = std::mem::take(&mut self.app.canvas.touch_pan_scrolled);
+            if !scrolled
+                && let Some((page, x, y, clicks)) = self.pointer_at(pointer.pos, pointer.clicks)
+            {
+                let story = self.app.session.sel.focus.story;
+                let pp = PagePointer { layout: &layout, page, x, y, story, clicks };
+                if !skip_equation_or_outline(self.app, &pp) {
+                    let hf_zone = self.hf_zone(page, y);
+                    let hf_enter = enters_header_footer(self.app, story, hf_zone);
+                    handle_primary_press(self.app, &pp, egui::Modifiers::NONE, hf_zone, hf_enter);
+                    let _ = handle_completed_click(self.app, &pp);
+                }
+                self.app.canvas.dragging = false;
+                self.app.canvas.column_drag = None;
+                self.app.canvas.unit_drag = None;
+            }
+            return;
+        }
         if let Some(g) = self.app.canvas.object_gesture.take() {
             // `false`: a click on the text under a Behind Text object, finished as a text click below.
             if g.release(self.app, &layout, self.body, pointer, cx) {

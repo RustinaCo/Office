@@ -169,8 +169,11 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Verify APK bundle
-        run: ls -lh dist/
+      - name: Verify APK bundle & generate checksums
+        run: |
+          ls -lh dist/
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
 
       - name: Create / Update GitHub Release
         uses: softprops/action-gh-release@v2
@@ -184,16 +187,19 @@ jobs:
             **Desktop Microsoft Office power on Android — 100% offline, zero ads, zero accounts, zero network permissions.**
 
             ### What's New in ${{ github.ref_name }}
-            - **Per-Architecture Lightweight APKs & Universal Package**: Choose `arm64-v8a` (recommended for modern phones & tablets, 17–37 MB), `armeabi-v7a` (32-bit ARM), `x86_64`, `x86`, or `Universal` (`arm64-v8a` + `armeabi-v7a`).
-            - **Xiaomi / HyperOS / Samsung / AOSP Install Fix**: Dedicated package IDs (`com.rustina.office.{write,tables,slides}`), `extractNativeLibs="true"`, `android:resizeableActivity="true"`, and full size-optimization (`opt-level = "z"`, `panic = "abort"`).
-            - **8+ Inch Tablet Desktop UI Mode**: Automatic detection on tablets >= ~8" (`diag >= 7.8"` & `sw >= 540dp`, or `sw >= 600dp`) switches the layout back to the full horizontal desktop Ribbon, TitleBar, and StatusBar while preserving all Android touch, pinch-zoom, Fill Handle, SAF file picker, and Persian BiDi keyboard rules.
+            - **Per-Architecture Lightweight APKs & Universal Package**: Choose `arm64-v8a` *(recommended for modern phones & tablets, including Xiaomi Redmi Note / Samsung Galaxy / Pixel)*, `armeabi-v7a` *(32-bit ARM)*, `x86_64`, `x86`, or `universal` (`arm64-v8a` + `armeabi-v7a`).
+            - **Touch, IME & Layout Polish Across All 3 Apps**: Smooth 1-finger panning/scrolling, refined 2-finger pinch-zoom, reliable Android SAF save-back & "Open with" intents, Back key handling, safe-area & soft-keyboard clearance, mobile portrait/landscape layouts, and Persian/Arabic BiDi support.
+            - **8+ Inch Tablet Desktop Mode**: Automatic detection on tablets >= ~8" (`diag >= 7.8"` & `sw >= 540dp`, or `sw >= 600dp`) switches the layout back to the horizontal desktop Ribbon, TitleBar, and StatusBar while keeping all Android touch gestures active.
+            - **Broad Android Compatibility (`minSdk 24` / Android 7.0+ through Android 15+)**: Dedicated package IDs (`com.rustina.office.{write,tables,slides}`), `extractNativeLibs="true"`, `android:resizeableActivity="true"`, size-optimized builds, and `SHA256SUMS.txt` verification.
 
             ### Architecture Guide
             | Architecture | Best For |
             | :--- | :--- |
-            | **`arm64-v8a`** *(Recommended)* | Modern Android phones & tablets (Xiaomi, Samsung, Pixel, etc.) — smallest & fastest |
+            | **`arm64-v8a`** *(Recommended)* | Modern Android phones & tablets (Redmi Note, Xiaomi, Samsung, Pixel, etc.) — smallest & fastest |
             | **`armeabi-v7a`** | Older 32-bit ARM Android phones & tablets (Android 7.0+) |
             | **`universal`** | Single installer bundling both `arm64-v8a` and `armeabi-v7a` |
             | **`x86_64`** | Android on Chromebooks, PCs, WSA, and 64-bit x86 emulators |
             | **`x86`** | Older 32-bit x86 tablets and emulators |
-          files: dist/*.apk
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt

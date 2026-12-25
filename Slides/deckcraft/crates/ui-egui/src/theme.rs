@@ -270,7 +270,32 @@ pub fn to_color32(c: deckcraft_color::Rgba) -> Color32 {
 pub fn app_sizes() -> std::sync::Arc<craft::theme::AppSizes> {
     static SIZES: std::sync::LazyLock<std::sync::Arc<craft::theme::AppSizes>> =
         std::sync::LazyLock::new(|| std::sync::Arc::new(craft::theme::AppSizes::parse_or_default(include_bytes!("sizes.json"))));
-    SIZES.clone()
+    // The Backstage side menu is `rail.width * 5`, which on a phone swallows the screen and
+    // clips the page beside it. Narrow the rail there; desktop and tablet keep the full size.
+    static PHONE_SIZES: std::sync::LazyLock<std::sync::Arc<craft::theme::AppSizes>> =
+        std::sync::LazyLock::new(|| {
+            // Inserted inside "all" (the parser ignores keys outside it).
+            let src = include_str!("sizes.json");
+            let patched = match src.find("\"all\"").and_then(|i| src[i..].find('{').map(|j| i + j + 1)) {
+                Some(at) => {
+                    let mut out = String::with_capacity(src.len() + 48);
+                    out.push_str(&src[..at]);
+                    out.push_str("\n    \"size.rail.width\": 26,");
+                    // The Backstage page lays out to this column; the desktop 1180 is three
+                    // times a phone's width, so its headings and captions were cut off.
+                    out.push_str("\n    \"size.page.column\": 300,");
+                    out.push_str(&src[at..]);
+                    out
+                }
+                None => src.to_owned(),
+            };
+            std::sync::Arc::new(craft::theme::AppSizes::parse_or_default(patched.as_bytes()))
+        });
+    if crate::mobile() && !crate::is_tablet_ui() {
+        PHONE_SIZES.clone()
+    } else {
+        SIZES.clone()
+    }
 }
 
 /// The app's root values before the frame's own: [`RootEnv`](craft::ui::runtime::env::RootEnv) with DeckCraft's sizes,

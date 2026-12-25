@@ -108,6 +108,7 @@ pub struct Show {
     /// visible frame. `run_logic` does not refresh `InputState::time`, so this lets a hidden show
     /// keep playing from wall time without a draw.
     hidden_anchor: Option<(f64, web_time::Instant)>,
+    touch_press_pos: Option<egui::Pos2>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -253,6 +254,7 @@ impl Show {
             media_clock: None,
             media_cues: vec![],
             hidden_anchor: None,
+            touch_press_pos: None,
         }
     }
 

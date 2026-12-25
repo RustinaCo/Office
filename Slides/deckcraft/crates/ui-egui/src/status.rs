@@ -145,6 +145,16 @@ fn free_stretches(ui: &Ui, own: &[egui::Id]) -> Vec<egui::Rect> {
 }
 
 fn controls(app: &mut SlideApp, ui: &mut Ui, env: &Env, words: &StatusWords, document: Size) {
+    if crate::is_mobile_narrow(ui) {
+        IconButton::command(Icon::NewSlide.id(), "slide.new").label(tl!("New Slide")).show(ui);
+        ToggleButton::command("view.notes").label(words.notes.clone()).icon(Icon::NotesSmall.id()).icon_only().show(ui);
+        IconButton::command(Icon::ZoomOut.id(), "view.zoomOut").label(words.zoom_out.clone()).show(ui);
+        let percent = (app.canvas_scale() * 100.0).round() as u32;
+        Text::new(format!("{percent}%")).shade(Shade::Muted).show(ui);
+        IconButton::command(Icon::ZoomIn.id(), "view.zoomIn").label(words.zoom_in.clone()).show(ui);
+        IconButton::command(Icon::FitSmall.id(), "view.fit").label(words.fit.clone()).show(ui);
+        return;
+    }
     // PLAN: plan error: ribbon-w3 must publish checked view.notes and view.pane {pane: comments, toggle: true} states
     ToggleButton::command("view.notes").label(words.notes.clone()).icon(Icon::NotesSmall.id()).show(ui);
     ToggleButton::command(CommandRef::with_params("view.pane", json!({"pane": "comments", "toggle": true})))

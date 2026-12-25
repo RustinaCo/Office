@@ -13,7 +13,8 @@ use crate::icons::Icon;
 
 /// Shows the document title and command bars using the host's window frame.
 pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
-    let text = app.session.active().map(|doc| doc.title().to_string()).unwrap_or_else(|| "DeckCraft".into());
+    let fallback = if cfg!(target_os = "android") { "Rustina Slides" } else { "DeckCraft" };
+    let text = app.session.active().map(|doc| doc.title().to_string()).unwrap_or_else(|| fallback.into());
     let dirty = app.session.active().is_some_and(|doc| doc.is_dirty());
     let title = if dirty { Title::unsaved(text).mark(UnsavedMark::Edited) } else { Title::new(text) };
     let dark = app.ui.brightness == crate::state::Brightness::Dark;
@@ -51,7 +52,7 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
     }
 }
 
-/// Vertical scrollable title rail in phone Landscape: Home, Save, Contrast (Theme), Undo, Redo, Comments, Present, Search.
+/// Vertical scrollable title rail in phone Landscape: Home, Save, New Slide, Contrast (Theme), Undo, Redo, Comments, Present, Search.
 pub fn title_rail(app: &mut SlideApp, ui: &mut egui::Ui) {
     let dark = app.ui.brightness == crate::state::Brightness::Dark;
     let appearance_label = if dark { tl!("Dark appearance, switch to light") } else { tl!("Light appearance, switch to dark") };
@@ -64,6 +65,7 @@ pub fn title_rail(app: &mut SlideApp, ui: &mut egui::Ui) {
                 ui.add_space(4.0);
                 IconButton::command(Icon::Home.id(), "app.home").label(tl!("Home")).show(ui);
                 IconButton::command(Icon::Save.id(), "file.save").label(tl!("Save")).show(ui);
+                IconButton::command(Icon::NewSlide.id(), "slide.new").label(tl!("New Slide")).show(ui);
                 switch_appearance = IconButton::new(IconId::new("contrast")).label(appearance_label).show(ui).clicked();
                 IconButton::command(Icon::Undo.id(), "edit.undo").label(tl!("Undo")).show(ui);
                 IconButton::command(Icon::Redo.id(), "edit.redo").label(tl!("Redo")).show(ui);

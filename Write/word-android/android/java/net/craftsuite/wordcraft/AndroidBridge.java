@@ -3,17 +3,16 @@ package net.craftsuite.wordcraft;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Environment;
-import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.KeyEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -25,7 +24,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * Native-side Android services for the GridCraft Rust core. All methods are
+ * Native-side Android services for the Rustina Write core. All methods are
  * static, fire-and-forget friendly (results are polled, never callbacks), so
  * the Rust side needs no activity-result plumbing.
  */
@@ -34,8 +33,7 @@ public class AndroidBridge {
     private static EditText edit;
     private static String mirror = "";
     private static boolean done = false;
-    // Host of the overlay window (kept for the process lifetime once attached).
-    private static android.view.View panelHost;
+    private static boolean suppressTextWatcher = false;
 
     // ---- lifecycle -------------------------------------------------------
 
@@ -44,80 +42,113 @@ public class AndroidBridge {
         act.runOnUiThread(() -> {
             if (edit != null) return;
             edit = new EditText(act);
-edit.setCursorVisible(false);
+            edit.setLayoutParams(new FrameLayout.LayoutParams(1, 1));
+            edit.setAlpha(0.0f);
+            edit.setCursorVisible(false);
             edit.setBackground(null);
-            edit.setSingleLine(true);
+            edit.setSingleLine(false);
+            edit.setMaxLines(6);
             edit.setImeOptions(EditorInfo.IME_ACTION_DONE
                     | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                     | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-            edit.setInputType(EditorInfo.TYPE_CLASS_TEXT);
+            edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            edit.setVisibility(View.GONE);
+            edit.setFocusable(false);
+            // The user dismissing the keyboard (Back) must be reported too: without this the Rust
+            // side still sees an active IME and re-opens the keyboard on the next frame.
+            edit.setOnKeyListener((v, keyCode, event) -> {
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
+                    done = true;
+                    return true;
+                }
+                return false;
+            });
             edit.setOnEditorActionListener((v, actionId, event) -> {
                 if (actionId == EditorInfo.IME_ACTION_DONE) {
                     done = true;
                     return true;
                 }
                 return false;
-            });            edit.addTextChangedListener(new TextWatcher() {
+            });
+            edit.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
                 public void onTextChanged(CharSequence s, int a, int b, int c) {}
-                public void afterTextChanged(Editable s) { mirror = s.toString(); }
+                public void afterTextChanged(Editable s) {
+                    if (!suppressTextWatcher) {
+                        mirror = s.toString();
+                    }
+                }
             });
-            // NOTE: not attached here (see ensurePanel).
+            ((ViewGroup) act.getWindow().getDecorView()).addView(edit);
         });
     }
 
-    /**
-     * NativeActivity draws its surface on top of every decor view, so an
-     * overlay living in the decor stays invisible (and keyboards refuse it).
-     * Instead the overlay lives in a non-touchable panel window above the
-     * surface: taps pass through to the app, focus/keyboard work normally.
-     */
-    private static void ensurePanel() {
-        if (panelHost != null || activity == null || edit == null) return;
-        // Attached straight to the decor (a separate panel window breaks
-        // window-focus tracking for the IME).
-        ((ViewGroup) activity.getWindow().getDecorView()).addView(edit);
-        panelHost = edit;
-    }
-    /** Current overlay text (updated on the UI thread by the TextWatcher). */
-    public static String imePoll() { return mirror == null ? "" : mirror; }
+    // ---- IME overlay ------------------------------------------------------
 
     public static void imeFocus(String text) {
         if (activity == null || edit == null) return;
         done = false;
         final String seed = text == null ? "" : text;
+        mirror = seed;
         activity.runOnUiThread(() -> {
-            ensurePanel();
-            edit.setText(seed);
-            edit.setSelection(edit.getText().length());
+            suppressTextWatcher = true;
+            try {
+                edit.setVisibility(View.VISIBLE);
+                edit.setText(seed);
+                edit.setSelection(edit.getText().length());
+            } finally {
+                suppressTextWatcher = false;
+            }
             edit.setFocusable(true);
             edit.setFocusableInTouchMode(true);
             edit.setShowSoftInputOnFocus(true);
             edit.requestFocusFromTouch();
-            // showSoftInput must run after the focus change settles: called
-            // synchronously the request dies with "view is not served".
             edit.postDelayed(
                     () -> {
+                        if (edit.getVisibility() != View.VISIBLE) return;
                         InputMethodManager imm2 =
                                 (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                        imm2.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                        if (imm2 != null) {
+                            imm2.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT);
+                        }
                     },
-                    120);
+                    100);
         });
     }
 
-    /** Re-request the keyboard while the overlay owns the session (cheap once shown). */
+    public static void imeSetText(String text) {
+        if (activity == null || edit == null) return;
+        final String next = text == null ? "" : text;
+        mirror = next;
+        activity.runOnUiThread(() -> {
+            if (!edit.getText().toString().equals(next)) {
+                suppressTextWatcher = true;
+                try {
+                    edit.setText(next);
+                    edit.setSelection(edit.getText().length());
+                } finally {
+                    suppressTextWatcher = false;
+                }
+            }
+        });
+    }
+
     public static void imeShow() {
         if (activity == null || edit == null) return;
         activity.runOnUiThread(() -> {
             try {
+                if (edit.getVisibility() != View.VISIBLE) return;
                 InputMethodManager imm =
                         (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                imm.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                if (imm != null) {
+                    imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT);
+                }
             } catch (Exception ignored) {
             }
         });
     }
+
+    public static String imePoll() { return mirror == null ? "" : mirror; }
 
     public static boolean imeTakeDone() {
         boolean d = done;
@@ -130,8 +161,12 @@ edit.setCursorVisible(false);
         activity.runOnUiThread(() -> {
             InputMethodManager imm =
                     (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            imm.hideSoftInputFromWindow(edit.getWindowToken(), 0);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(edit.getWindowToken(), 0);
+            }
             edit.clearFocus();
+            edit.setFocusable(false);
+            edit.setVisibility(View.GONE);
         });
     }
 
@@ -139,9 +174,17 @@ edit.setCursorVisible(false);
 
     public static void putText(String s) {
         if (activity == null) return;
-        ClipboardManager cm =
-                (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("GridCraft", s == null ? "" : s));
+        final String text = s == null ? "" : s;
+        activity.runOnUiThread(() -> {
+            try {
+                ClipboardManager cm =
+                        (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("Rustina Write", text));
+                }
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     public static String getText() {
@@ -149,7 +192,7 @@ edit.setCursorVisible(false);
             if (activity == null) return null;
             ClipboardManager cm =
                     (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (!cm.hasPrimaryClip()) return null;
+            if (cm == null || !cm.hasPrimaryClip()) return null;
             CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(activity);
             return t == null ? null : t.toString();
         } catch (Exception e) {
@@ -157,13 +200,8 @@ edit.setCursorVisible(false);
         }
     }
 
-    // ---- system bars: solid + contrasting icons, never hidden --------------
+    // ---- system bars ------------------------------------------------------
 
-    /**
-     * Solid status/navigation bars with icons contrasting the theme: white
-     * icons on black bars (dark theme), dark icons on white bars (light).
-     * Called whenever the app theme changes.
-     */
     public static void styleBars(final boolean dark) {
         if (activity == null) return;
         activity.runOnUiThread(() -> {
@@ -182,8 +220,10 @@ edit.setCursorVisible(false);
                 } else {
                     android.view.View decor = w.getDecorView();
                     int vis = decor.getSystemUiVisibility();
-                    int flags = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                            | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    int flags = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        flags |= android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
                     if (dark) vis &= ~flags;
                     else vis |= flags;
                     decor.setSystemUiVisibility(vis);
@@ -193,25 +233,41 @@ edit.setCursorVisible(false);
         });
     }
 
-
-    /** Live system-bar insets in dp as "top,bottom", or null before attach. */
+    /** Live insets in dp as "left,top,right,bottom,imeBottom", or null before attach. */
+    @SuppressWarnings("deprecation")
     public static String systemInsetsDp() {
         try {
             if (activity == null) return null;
             android.view.View decor = activity.getWindow().getDecorView();
             android.view.WindowInsets insets = decor.getRootWindowInsets();
             if (insets == null) return null;
-            android.graphics.Insets sys =
-                    insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars());
             float density = activity.getResources().getDisplayMetrics().density;
             if (density <= 0) return null;
-            return (sys.top / density) + "," + (sys.bottom / density);
+            int left = 0, top = 0, right = 0, bottom = 0, imeBottom = 0;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets sys = insets.getInsetsIgnoringVisibility(
+                        android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime = insets.getInsets(android.view.WindowInsets.Type.ime());
+                left = sys.left;
+                top = sys.top;
+                right = sys.right;
+                bottom = sys.bottom;
+                imeBottom = Math.max(0, ime.bottom - sys.bottom);
+            } else {
+                left = insets.getSystemWindowInsetLeft();
+                top = insets.getSystemWindowInsetTop();
+                right = insets.getSystemWindowInsetRight();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            return (left / density) + "," + (top / density) + "," + (right / density)
+                    + "," + (bottom / density) + "," + (imeBottom / density);
         } catch (Exception e) {
             return null;
         }
     }
 
-    // ---- system file picker (SAF via transparent helper activity) ---------
+    // ---- system file picker (SAF) -----------------------------------------
 
     public static void launchOpen(final String mimesCsv) {
         if (activity == null) return;
@@ -241,43 +297,54 @@ edit.setCursorVisible(false);
     }
 
     private static String openName;
+    private static String openUri;
     private static byte[] openBytes;
     private static String createUri;
     private static boolean cancelled = false;
 
-    /** Called on the UI thread by {@link FilePickerActivity}. */
-    public static synchronized void stashOpen(android.content.Context ctx, Uri uri) {
-        openName = null;
-        openBytes = null;
+    private static String queryDisplayName(android.content.Context ctx, Uri uri) {
         try (Cursor c = ctx.getContentResolver().query(uri, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (idx >= 0) openName = c.getString(idx);
+                if (idx >= 0) return c.getString(idx);
             }
-        } catch (Exception e) {
-            openName = null;
+        } catch (Exception ignored) {
         }
+        String last = uri.getLastPathSegment();
+        return (last != null && !last.isEmpty()) ? last : "document";
+    }
+
+    private static byte[] readAllBytes(android.content.Context ctx, Uri uri) {
         try (InputStream in = ctx.getContentResolver().openInputStream(uri);
                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            if (in == null) return;
+            if (in == null) return null;
             byte[] buf = new byte[65536];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            openBytes = out.toByteArray();
+            return out.toByteArray();
         } catch (Exception e) {
-            openBytes = null;
+            return null;
         }
-        if (openName == null) openName = "shared-file";
+    }
+
+    public static synchronized void stashOpen(android.content.Context ctx, Uri uri) {
+        openName = queryDisplayName(ctx, uri);
+        openUri = uri.toString();
+        openBytes = readAllBytes(ctx, uri);
+        if (openBytes == null) {
+            openName = null;
+            openUri = null;
+            cancelled = true;
+            return;
+        }
         cancelled = false;
     }
 
-    /** Called on the UI thread by {@link FilePickerActivity}. */
     public static synchronized void stashCreate(Uri uri) {
         createUri = uri == null ? null : uri.toString();
         cancelled = false;
     }
 
-    /** Called on the UI thread by {@link FilePickerActivity}. */
     public static synchronized void pickerCancelled() {
         cancelled = true;
     }
@@ -286,6 +353,12 @@ edit.setCursorVisible(false);
         String n = openName;
         openName = null;
         return n;
+    }
+
+    public static synchronized String takeOpenUri() {
+        String u = openUri;
+        openUri = null;
+        return u;
     }
 
     public static synchronized byte[] takeOpenBytes() {
@@ -307,59 +380,73 @@ edit.setCursorVisible(false);
     }
 
     public static boolean writeUri(String uri, byte[] data) {
-        try {
-            Uri u = Uri.parse(uri);
-            try (OutputStream os = activity.getContentResolver().openOutputStream(u, "wt")) {
-                if (os == null) return false;
-                os.write(data);
+        if (activity == null || uri == null || data == null) return false;
+        Uri u = Uri.parse(uri);
+        for (String mode : new String[] { "wt", "w" }) {
+            try (OutputStream os = activity.getContentResolver().openOutputStream(u, mode)) {
+                if (os != null) {
+                    os.write(data);
+                    os.flush();
+                    return true;
+                }
+            } catch (Exception ignored) {
             }
-            return true;
-        } catch (Exception e) {
-            return false;
         }
+        return false;
     }
 
-    // ---- inbound SEND share (read once at startup) -------------------------
+    // ---- inbound VIEW / SEND share ----------------------------------------
 
-    private static boolean inboundRead = false;
+    private static Intent lastInboundIntent = null;
     private static String inboundName;
+    private static String inboundUri;
     private static byte[] inboundBytes;
 
     public static String inboundName(Activity act) {
         readInbound(act);
-        return inboundName;
+        String n = inboundName;
+        inboundName = null;
+        return n;
+    }
+
+    public static String inboundUri(Activity act) {
+        readInbound(act);
+        String u = inboundUri;
+        inboundUri = null;
+        return u;
     }
 
     public static byte[] inboundBytes(Activity act) {
         readInbound(act);
-        return inboundBytes;
+        byte[] b = inboundBytes;
+        inboundBytes = null;
+        return b;
     }
 
     private static void readInbound(Activity act) {
-        if (inboundRead) return;
-        inboundRead = true;
+        if (act == null) return;
         try {
             Intent intent = act.getIntent();
-            if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
-            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (intent == null || intent == lastInboundIntent) return;
+            String action = intent.getAction();
+            Uri uri = null;
+            if (Intent.ACTION_VIEW.equals(action)) {
+                uri = intent.getData();
+            } else if (Intent.ACTION_SEND.equals(action)) {
+                uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            }
             if (uri == null) return;
-            try (Cursor c = act.getContentResolver().query(uri, null, null, null, null)) {
-                if (c != null && c.moveToFirst()) {
-                    int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    if (idx >= 0) inboundName = c.getString(idx);
-                }
+            lastInboundIntent = intent;
+            inboundName = queryDisplayName(act, uri);
+            inboundUri = uri.toString();
+            inboundBytes = readAllBytes(act, uri);
+            if (inboundBytes == null) {
+                inboundName = null;
+                inboundUri = null;
             }
-            try (InputStream in = act.getContentResolver().openInputStream(uri);
-                    ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                if (in == null) return;
-                byte[] buf = new byte[65536];
-                int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                inboundBytes = out.toByteArray();
-            }
-            if (inboundName == null) inboundName = "shared-file";
         } catch (Exception e) {
             inboundName = null;
+            inboundUri = null;
             inboundBytes = null;
         }
     }

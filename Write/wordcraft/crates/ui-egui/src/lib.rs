@@ -26,6 +26,26 @@ macro_rules! tl {
     };
 }
 
+/// Product brand shown on the launch splash and start screen.
+pub const BRAND_FULL: &str = "Rustina Write";
+
+/// A phone or tablet build: the only place with a real touch screen. `WORDCRAFT_PHONE=1` asks a
+/// desktop build for the phone layout, which is how the mobile UI is inspected without a device.
+pub fn mobile() -> bool {
+    if cfg!(target_os = "android") {
+        return true;
+    }
+    static PHONE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PHONE.get_or_init(|| std::env::var_os("WORDCRAFT_PHONE").is_some_and(|v| v == "1" || v == "true"))
+}
+
+/// Monotonic milliseconds, for the splash timer.
+pub fn now_ms() -> f64 {
+    craft::platform::clock::monotonic_ms()
+}
+
+pub mod start;
+
 pub mod a11y;
 pub mod a11y_pane;
 pub mod backstage;
@@ -664,6 +684,7 @@ pub(crate) fn rust_sources(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 static TABLET_UI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TOUCH_UI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_tablet_ui(on: bool) {
     TABLET_UI.store(on, std::sync::atomic::Ordering::Relaxed);
@@ -673,8 +694,24 @@ pub fn is_tablet_ui() -> bool {
     TABLET_UI.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+pub fn set_touch_ui(on: bool) {
+    TOUCH_UI.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_touch_ui() -> bool {
+    TOUCH_UI.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Too little height for the open ribbon: a phone in landscape, or one whose keyboard is up.
+pub fn tight_height(ui: &egui::Ui) -> bool {
+    if !is_touch_ui() || is_tablet_ui() {
+        return false;
+    }
+    ui.ctx().content_rect().height() < 460.0
+}
+
 pub fn is_landscape(ui: &egui::Ui) -> bool {
-    if is_tablet_ui() {
+    if !is_touch_ui() || is_tablet_ui() {
         return false;
     }
     let s = ui.ctx().content_rect();
@@ -685,7 +722,7 @@ pub fn is_landscape(ui: &egui::Ui) -> bool {
 }
 
 pub fn is_mobile_narrow(ui: &egui::Ui) -> bool {
-    if is_tablet_ui() {
+    if !is_touch_ui() || is_tablet_ui() {
         return false;
     }
     ui.ctx().content_rect().width() < 560.0

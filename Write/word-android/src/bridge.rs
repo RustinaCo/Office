@@ -218,9 +218,8 @@ pub fn style_bars(dark: bool) {
     });
 }
 
-/// Live system-bar insets in dp (top, bottom), for the safe-area spacers.
-/// Returns None before the decor view is attached.
-pub fn system_insets() -> Option<(f32, f32)> {
+/// Live insets in dp `(left, top, right, bottom, ime_bottom)`.
+pub fn system_insets() -> Option<(f32, f32, f32, f32, f32)> {
     with_class(|env, cls| {
         let s: String = {
             let o = env
@@ -235,8 +234,17 @@ pub fn system_insets() -> Option<(f32, f32)> {
                 .ok()?;
             jstring_result(env, Some(o))?
         };
-        let (t, b) = s.split_once(',')?;
-        Some((t.parse().ok()?, b.parse().ok()?))
+        let parts: Vec<&str> = s.split(',').collect();
+        if parts.len() < 5 {
+            return None;
+        }
+        Some((
+            parts[0].parse().ok()?,
+            parts[1].parse().ok()?,
+            parts[2].parse().ok()?,
+            parts[3].parse().ok()?,
+            parts[4].parse().ok()?,
+        ))
     })
 }
 
@@ -271,8 +279,8 @@ pub fn launch_create(mime: &str, title: &str) {
     });
 }
 
-/// A picked file (display name, bytes), if the open flow completed.
-pub fn take_open() -> Option<(String, Vec<u8>)> {
+/// A picked file (display name, optional SAF URI, bytes), if the open flow completed.
+pub fn take_open() -> Option<(String, Option<String>, Vec<u8>)> {
     with_class(|env, cls| {
         let name = {
             let o = env
@@ -287,6 +295,18 @@ pub fn take_open() -> Option<(String, Vec<u8>)> {
                 .ok()?;
             jstring_result(env, Some(o))?
         };
+        let uri = {
+            let o = env
+                .call_static_method(
+                    cls,
+                    jni_str!("takeOpenUri"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )
+                .ok()
+                .and_then(|v| v.l().ok());
+            jstring_result(env, o)
+        };
         let bytes = {
             let o = env
                 .call_static_method(cls, jni_str!("takeOpenBytes"), jni_sig!("()[B"), &[])
@@ -299,7 +319,7 @@ pub fn take_open() -> Option<(String, Vec<u8>)> {
             let arr: JByteArray = env.new_cast_local_ref::<JByteArray>(&o).ok()?;
             env.convert_byte_array(&arr).ok()?
         };
-        Some((name, bytes))
+        Some((name, uri, bytes))
     })
 }
 
@@ -348,11 +368,10 @@ pub fn write_uri(uri: &str, data: &[u8]) -> bool {
     .unwrap_or(false)
 }
 
-// ---- inbound SEND share ---------------------------------------------------------
+// ---- inbound VIEW / SEND share ----------------------------------------------
 
-/// A file shared *to* GridCraft from another app (name, bytes), if any.
-/// The Java side latches the intent extras on first read.
-pub fn inbound_share() -> Option<(String, Vec<u8>)> {
+/// A file opened via VIEW or SEND (name, optional SAF URI, bytes), if any.
+pub fn inbound_share() -> Option<(String, Option<String>, Vec<u8>)> {
     with_class(|env, cls| {
         let act = CTX.get()?.activity.as_obj();
         let name = {
@@ -367,6 +386,18 @@ pub fn inbound_share() -> Option<(String, Vec<u8>)> {
                 .l()
                 .ok()?;
             jstring_result(env, Some(o))?
+        };
+        let uri = {
+            let o = env
+                .call_static_method(
+                    cls,
+                    jni_str!("inboundUri"),
+                    jni_sig!("(Landroid/app/Activity;)Ljava/lang/String;"),
+                    &[JValue::from(act)],
+                )
+                .ok()
+                .and_then(|v| v.l().ok());
+            jstring_result(env, o)
         };
         let bytes = {
             let o = env
@@ -385,6 +416,15 @@ pub fn inbound_share() -> Option<(String, Vec<u8>)> {
             let arr: JByteArray = env.new_cast_local_ref::<JByteArray>(&o).ok()?;
             env.convert_byte_array(&arr).ok()?
         };
-        Some((name, bytes))
+        Some((name, uri, bytes))
     })
+}
+
+/// `setprop debug.rustina.gles 1` forces the GLES backend (emulators, broken Vulkan drivers).
+pub fn prop_gles() -> bool {
+    std::process::Command::new("/system/bin/getprop")
+        .arg("debug.rustina.gles")
+        .output()
+        .ok()
+        .is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "1")
 }

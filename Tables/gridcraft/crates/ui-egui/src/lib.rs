@@ -16,6 +16,21 @@ pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
 };
 
 #[cfg(not(target_arch = "wasm32"))]
+/// Product brand shown on the launch splash and start screen.
+pub const BRAND_FULL: &str = "Rustina Tables";
+
+/// A phone or tablet build: the only place with a real touch screen. `GRIDCRAFT_PHONE=1` asks a
+/// desktop build for the phone layout, which is how the mobile UI is inspected without a device.
+pub fn mobile() -> bool {
+    if cfg!(target_os = "android") {
+        return true;
+    }
+    static PHONE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PHONE.get_or_init(|| std::env::var_os("GRIDCRAFT_PHONE").is_some_and(|v| v == "1" || v == "true"))
+}
+
+pub mod start;
+
 pub mod agents;
 pub mod backstage;
 mod border_preview;
@@ -433,6 +448,16 @@ pub fn set_tablet_ui(on: bool) {
 
 pub fn is_tablet_ui() -> bool {
     TABLET_UI.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Too little height for the open ribbon: a phone in landscape, or one whose keyboard is up.
+/// `ribbon_collapsed` stays the user's own setting; this only forces the ribbon shut while the
+/// room is gone, and the chevron still opens it.
+pub fn tight_height(ui: &egui::Ui) -> bool {
+    if is_tablet_ui() {
+        return false;
+    }
+    ui.ctx().content_rect().height() < 460.0
 }
 
 pub fn is_landscape(ui: &egui::Ui) -> bool {

@@ -155,6 +155,8 @@ impl CanvasTool for ShowTool<'_> {
             }
             self.show.strokes.push(vec![at]);
             cx.request_repaint();
+        } else if matches!(pointer.kind, craft::behavior::PointerKind::Touch) && pointer.button == PointerButton::Primary {
+            self.show.touch_press_pos = Some(pointer.pos);
         }
         ToolAction::Claimed
     }
@@ -175,9 +177,11 @@ impl CanvasTool for ShowTool<'_> {
 
     fn release(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
         if self.show.grid {
+            self.show.touch_press_pos = None;
             return;
         }
         if pointer.button == PointerButton::Secondary {
+            self.show.touch_press_pos = None;
             if !self.show.ended && !self.show.zoomed && !self.show.zoom_arm {
                 self.previous();
             }
@@ -187,16 +191,44 @@ impl CanvasTool for ShowTool<'_> {
             return;
         }
         if self.show.pen {
+            self.show.touch_press_pos = None;
             // A press without movement leaves no ink geometry behind.
             if self.show.strokes.last().is_some_and(|stroke| stroke.len() < 2) {
                 self.show.strokes.pop();
             }
             return;
         }
-        // PLAN: plan error: ToolContext needs the release-click verdict from ToolHost::phase's PressPhase::Release to suppress actions after a drag (canvas-w4).
         let now = self.time(cx);
+        if matches!(pointer.kind, craft::behavior::PointerKind::Touch)
+            && let Some(start) = self.show.touch_press_pos.take()
+            && !self.show.zoomed
+            && !self.show.zoom_arm
+        {
+            let dx = pointer.pos.x - start.x;
+            let dy = pointer.pos.y - start.y;
+            if dx.abs() >= 48.0 && dx.abs() > dy.abs() * 1.25 {
+                if dx < 0.0 {
+                    self.next(now);
+                } else {
+                    self.previous();
+                }
+                return;
+            }
+        }
+        // PLAN: plan error: ToolContext needs the release-click verdict from ToolHost::phase's PressPhase::Release to suppress actions after a drag (canvas-w4).
         let at = self.show.view.to_doc(pointer.pos);
         self.hit(pointer, cx);
+        if matches!(pointer.kind, craft::behavior::PointerKind::Touch)
+            && self.under.is_none()
+            && !self.show.ended
+            && !self.show.zoomed
+            && !self.show.zoom_arm
+            && self.show.blank.is_none()
+            && pointer.pos.x < cx.rect.left() + cx.rect.width() * 0.25
+        {
+            self.previous();
+            return;
+        }
         // Canvas controls own their initiating presses before the background tool. Media shape
         // clicks are independent of the visibility of their playback controls.
         if self.on_slide()
@@ -254,6 +286,7 @@ impl CanvasTool for ShowTool<'_> {
     }
 
     fn cancel(&mut self, _reason: CancelReason, cx: &mut ToolContext<'_>) {
+        self.show.touch_press_pos = None;
         if self.show.pen && cx.pointer.is_some_and(|pointer| pointer.button == PointerButton::Primary) {
             self.show.strokes.pop();
             cx.request_repaint();

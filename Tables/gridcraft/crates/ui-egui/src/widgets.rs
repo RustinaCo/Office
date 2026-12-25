@@ -627,7 +627,8 @@ pub fn message_box(app: &mut SheetApp, ctx: &egui::Context) {
     });
     let mut close = enter || escape || crate::framework::take_window_cancel(ctx);
     egui::Modal::new(egui::Id::unique("message_box")).show(ctx, |ui| {
-        ui.set_width(380.0);
+        let w = 380.0_f32.min((ctx.content_rect().width() - 24.0).max(240.0));
+        ui.set_width(w);
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
             let t = Tokens::get(ui.ctx());
