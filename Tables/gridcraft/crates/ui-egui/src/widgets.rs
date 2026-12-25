@@ -604,6 +604,7 @@ pub fn message_box(app: &mut SheetApp, ctx: &egui::Context) {
     let Some((title, msg)) = app.message.clone() else { return };
     let title = app.ui.language.tr(&title).to_owned();
     let msg = app.ui.language.tr_error(&msg);
+    let msg = crate::rebrand::rebranded(&msg, "GridCraft", "Rustina Tables");
     // Dismissal keys belong to this message, not `Modal` or the dialog underneath; key-repeat and modified
     // Enter/Escape events are drained up front without dismissing the alert or closing the open dialog.
     let (enter, escape) = ctx.input_mut(|i| {
@@ -664,6 +665,7 @@ pub fn toast(app: &mut SheetApp, ctx: &egui::Context) {
         return;
     }
     let msg = app.ui.language.tr_error(&msg);
+    let msg = crate::rebrand::rebranded(&msg, "GridCraft", "Rustina Tables");
     let Some(rect) = app.grid.rect else { return };
     egui::Area::new(egui::Id::unique("toast")).fixed_pos(pos2(rect.center().x - 160.0, rect.bottom() - 48.0)).order(egui::Order::Tooltip).show(
         ctx,

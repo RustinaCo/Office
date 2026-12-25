@@ -350,8 +350,8 @@ pub fn take_open() -> Option<(String, Option<String>, Vec<u8>)> {
     })
 }
 
-/// The user-chosen save destination (content URI), if the create flow completed.
-pub fn take_create_uri() -> Option<String> {
+/// The user-chosen save destination (content URI and file name), if the create flow completed.
+pub fn take_create_uri() -> Option<(String, String)> {
     with_class(|env, cls| {
         let o = env
             .call_static_method(
@@ -363,7 +363,9 @@ pub fn take_create_uri() -> Option<String> {
             .ok()?
             .l()
             .ok()?;
-        jstring_result(env, Some(o))
+        let both = jstring_result(env, Some(o))?;
+        let (uri, name) = both.split_once('\n')?;
+        Some((uri.to_owned(), name.to_owned()))
     })
 }
 

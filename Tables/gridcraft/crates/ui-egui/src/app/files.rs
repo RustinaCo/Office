@@ -20,11 +20,16 @@ impl SheetApp {
     pub fn after_open(&mut self, path: Option<&str>, r: &Json) {
         self.backstage = None;
         if let Some(path) = path {
-            self.ui.recent.retain(|p| p != path);
-            self.ui.recent.insert(0, path.to_string());
-            self.ui.recent.truncate(20);
+            self.note_recent(path);
         }
         self.show_open_warnings(r);
+    }
+
+    /// Puts the workbook at `path` first in the Recent list.
+    pub fn note_recent(&mut self, path: &str) {
+        self.ui.recent.retain(|p| p != path);
+        self.ui.recent.insert(0, path.to_string());
+        self.ui.recent.truncate(20);
     }
 
     /// Turns the `warnings` a `file.open` result carries into an info-bar notice, choosing the

@@ -729,6 +729,25 @@ impl GridAndroidApp {
 
 #[cfg(target_os = "android")]
 impl GridAndroidApp {
+    /// Gives the app's copy of the open workbook the name the user chose in the system's save screen.
+    fn renamed(&mut self, library: PathBuf, chosen: &str) -> PathBuf {
+        let name = Path::new(chosen);
+        let stem = name.file_stem().and_then(|s| s.to_str()).map(sanitize_stem).unwrap_or_default();
+        let (Some(dir), Some(ext)) = (library.parent(), library.extension().and_then(|e| e.to_str())) else { return library };
+        if stem.is_empty() || library.file_stem().and_then(|s| s.to_str()) == Some(&stem) {
+            return library;
+        }
+        let new = unique_path(dir, &stem, ext);
+        let Some(doc) = self.0.session.active_mut().filter(|d| d.path.as_deref() == Some(library.to_string_lossy().as_ref())) else {
+            return library;
+        };
+        if std::fs::rename(&library, &new).is_err() {
+            return library;
+        }
+        doc.path = Some(new.to_string_lossy().into_owned());
+        new
+    }
+
     fn poll_picker(&mut self) {
         if bridge::take_cancelled() {
             let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
@@ -795,7 +814,7 @@ impl GridAndroidApp {
             }
             return;
         }
-        if let Some(uri) = bridge::take_create_uri() {
+        if let Some((uri, chosen)) = bridge::take_create_uri() {
             let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
             if let Some(Pending::WriteUri {
                 library,
@@ -805,8 +824,10 @@ impl GridAndroidApp {
                 match std::fs::read(&library) {
                     Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
                         if record_saf {
+                            let library = self.renamed(library, &chosen);
                             save_saf_mapping(&library, uri);
                             record_mtime(&library);
+                            self.0.note_recent(&library.to_string_lossy());
                         }
                     }
                     _ => {
