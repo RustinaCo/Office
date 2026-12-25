@@ -361,7 +361,12 @@ impl eframe::App for GridAndroidApp {
                 }
             }
             inject_pending_events(raw);
-            if touch_scroll::feed(raw, gridcraft_ui_egui::phone_ribbon::row()) {
+            let covered = self.0.backstage.is_some();
+            let row = gridcraft_ui_egui::phone_ribbon::row();
+            let started = !gridcraft_ui_egui::start::active();
+            if touch_scroll::feed(raw, |pos| {
+                touch_scroll::axis_at(ctx, pos, row, covered).filter(|_| started)
+            }) {
                 ctx.request_repaint();
             }
             if FIELD.load(Ordering::SeqCst) {

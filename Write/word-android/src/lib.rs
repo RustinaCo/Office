@@ -619,9 +619,12 @@ impl eframe::App for WordAndroidApp {
         #[cfg(target_os = "android")]
         {
             drain_ime_queue(raw);
-            // The ribbon keeps its last place while a full-screen page covers it.
-            let row = wordcraft_ui_egui::phone_ribbon::row().filter(|_| !self.app.ui.backstage);
-            if touch_scroll::feed(raw, row) {
+            let covered = self.app.ui.backstage;
+            let row = wordcraft_ui_egui::phone_ribbon::row();
+            let started = !wordcraft_ui_egui::start::active();
+            if touch_scroll::feed(raw, |pos| {
+                touch_scroll::axis_at(ctx, pos, row, covered).filter(|_| started)
+            }) {
                 ctx.request_repaint();
             }
             inject_double_click(raw);

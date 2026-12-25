@@ -148,6 +148,9 @@ impl Renderer {
         let bf = Frame { pres: f.pres, opts: &bopts, fields: f.fields.clone() };
         let f = &bf;
         self.background(ctx, f, rctx, Some(slide), view);
+        // Art that runs past the slide's edges stops there, in the editor too.
+        ctx.set_transform(view);
+        ctx.push_clip_layer(&Rect::new(0.0, 0.0, f.pres.slide_size.width, f.pres.slide_size.height).to_path(0.1));
         let (show_layout, show_master) = resolve::show_master_shapes(slide, rctx.layout);
         if show_master {
             let mctx = Ctx::for_master(f.pres, rctx.master);
@@ -165,6 +168,7 @@ impl Renderer {
                 }
             }
         }
+        ctx.pop_layer();
     }
 
     pub(crate) fn slide(&mut self, pres: &Presentation, slide: &Slide, index: usize, opts: &RenderOpts) -> Image {
@@ -1113,7 +1117,10 @@ impl Renderer {
                 let kind = s.ph_type().unwrap_or(PhType::Body);
                 let prompt_body = prompt_body(rctx, s, kind, f.opts.prompt);
                 if !prompt_body.is_empty() {
-                    let grey = Rgba::rgb(0x59, 0x59, 0x59);
+                    // Light text means a dark slide, where the usual grey cannot be read.
+                    let own = prompt_body.paragraphs.first().map(|p| resolve::text_color(rctx, &resolve::run(rctx, s, p, &p.end_props)));
+                    let light = own.is_some_and(|c| u16::from(c.r) + u16::from(c.g) + u16::from(c.b) > 3 * 0xA0);
+                    let grey = own.filter(|_| light).unwrap_or(Rgba::rgb(0x59, 0x59, 0x59));
                     draw_text(ctx, rctx, s, &prompt_body, m, &Opts { rect: tr, fields: &f.fields, prompt_color: Some(grey), no_shrink: false });
                 }
             }

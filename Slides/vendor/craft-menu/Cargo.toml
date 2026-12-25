@@ -1,0 +1,32 @@
+# craft-menu of craft-libs c7f3ca3 (MIT OR Apache-2.0, ArtCraft team) with one change, in
+# src/ribbon/group.rs: a scrolling ribbon cuts a group at the view's edge instead of hiding it,
+# as craft-libs itself does from c09cc99 on. Drop this copy when Slides moves to that revision.
+[package]
+name = "craft-menu"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/storytold/craft-libs"
+
+[workspace]
+
+[lib]
+test = false
+doctest = false
+
+[features]
+suite = ["screen-testing", "craft-ui/suite"]
+screen-testing = ["craft-ui/testing"]
+
+[dependencies]
+craft-behavior = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348" }
+craft-host = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348" }
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", features = ["collate"] }
+craft-keymap = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", features = ["egui"] }
+craft-quit = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", features = ["ui"] }
+craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348" }
+craft-ui = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348" }
+craft-window = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", features = ["appkit"] }
+egui = { version = "0.37", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

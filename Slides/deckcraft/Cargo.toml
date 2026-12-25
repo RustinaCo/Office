@@ -131,6 +131,9 @@ lto = "thin"
 codegen-units = 16
 debug = 0
 
+[patch."https://github.com/storytold/craft-libs"]
+craft-menu = { path = "../vendor/craft-menu" }
+
 [patch.crates-io]
 # BEGIN port-kit framework overrides
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", version = "=0.8.2" }

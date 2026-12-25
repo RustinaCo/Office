@@ -1,10 +1,27 @@
-//! A finger slid along the ribbon scrolls it. The ribbon's controls take every press, so without
-//! this a slide only presses the button it starts on; here it becomes the wheel's scroll, and a
-//! flick keeps going for a moment. Shared by the three Android apps.
+//! A finger slid over the ribbon, a menu, a dialog or a File page scrolls it. Their controls take
+//! every press, so without this a slide only presses what it starts on; here it becomes the
+//! wheel's scroll, and a flick keeps going for a moment. Shared by the three Android apps.
 
 use std::sync::Mutex;
 
 use egui::{Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect, TouchId, TouchPhase, vec2};
+
+/// The way a place scrolls.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Axis {
+    X,
+    Y,
+}
+
+/// Which way the finger at `pos` scrolls: the ribbon's `row` sideways; what lies over the document
+/// (menus, dialogs) and a `covered` window (a File page) up and down; the document its own way.
+pub fn axis_at(ctx: &egui::Context, pos: Pos2, row: Option<Rect>, covered: bool) -> Option<Axis> {
+    if covered || ctx.layer_id_at(pos).is_some_and(|layer| layer.order > egui::Order::Background) {
+        Some(Axis::Y)
+    } else {
+        row.filter(|row| row.contains(pos)).map(|_| Axis::X)
+    }
+}
 
 /// Farther than this, in points, the finger slides instead of pressing.
 const SLOP: f32 = 8.0;
@@ -13,6 +30,7 @@ const STILL: f32 = 25.0;
 
 #[derive(Clone, Copy)]
 struct Slide {
+    axis: Axis,
     finger: Option<TouchId>,
     start: Pos2,
     at: Pos2,
@@ -24,13 +42,20 @@ struct Slide {
 
 static SLIDE: Mutex<Option<Slide>> = Mutex::new(None);
 
-fn wheel(dx: f32) -> Event {
-    Event::MouseWheel { unit: MouseWheelUnit::Point, source: egui::MouseWheelSource::Trackpad, delta: vec2(dx, 0.0), phase: TouchPhase::Move, modifiers: Modifiers::NONE }
+impl Axis {
+    fn of(self, v: egui::Vec2) -> f32 {
+        if self == Axis::X { v.x } else { v.y }
+    }
 }
 
-/// Rewrites the pass's input for a slide that starts inside `row`. Returns whether to run another
+fn wheel(axis: Axis, d: f32) -> Event {
+    let delta = if axis == Axis::X { vec2(d, 0.0) } else { vec2(0.0, d) };
+    Event::MouseWheel { unit: MouseWheelUnit::Point, source: egui::MouseWheelSource::Trackpad, delta, phase: TouchPhase::Move, modifiers: Modifiers::NONE }
+}
+
+/// Rewrites the pass's input for a slide that starts where `axis_at` names an axis. Returns whether to run another
 /// pass soon, for a flick still moving.
-pub fn feed(raw: &mut RawInput, row: Option<Rect>) -> bool {
+pub fn feed(raw: &mut RawInput, axis_at: impl Fn(Pos2) -> Option<Axis>) -> bool {
     let mut slot = SLIDE.lock().unwrap_or_else(|e| e.into_inner());
     let now = raw.time.unwrap_or(0.0);
     let mut out = Vec::with_capacity(raw.events.len());
@@ -38,12 +63,16 @@ pub fn feed(raw: &mut RawInput, row: Option<Rect>) -> bool {
         match &event {
             Event::Touch { id, phase: TouchPhase::Start, pos, .. } => {
                 // A second finger, or a new one during a flick, ends the slide.
-                *slot = (slot.is_none_or(|s| s.finger.is_none()) && row.is_some_and(|row| row.contains(*pos)))
-                    .then_some(Slide { finger: Some(*id), start: *pos, at: *pos, on: false, speed: 0.0, time: now });
+                let alone = slot.is_none_or(|s| s.finger.is_none());
+                *slot = axis_at(*pos)
+                    .filter(|_| alone)
+                    .map(|axis| Slide { axis, finger: Some(*id), start: *pos, at: *pos, on: false, speed: 0.0, time: now });
             }
             Event::Touch { id, phase: TouchPhase::Move, pos, .. } => {
                 if let Some(s) = slot.as_mut().filter(|s| s.finger == Some(*id)) {
-                    if !s.on && (pos.x - s.start.x).abs() > SLOP {
+                    let moved = *pos - s.start;
+                    let along = s.axis.of(moved).abs();
+                    if !s.on && along > SLOP && along >= moved.length() * 0.7 {
                         s.on = true;
                         // Take the press back: let go of it where nothing is.
                         let away = pos2_away();
@@ -51,12 +80,15 @@ pub fn feed(raw: &mut RawInput, row: Option<Rect>) -> bool {
                         out.push(Event::PointerButton { pos: away, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
                         out.push(Event::PointerMoved(s.start));
                     }
-                    if s.on {
-                        let dx = pos.x - s.at.x;
+                    if !s.on && moved.length() > 2.0 * SLOP {
+                        // Across the axis: a slider's or a text selection's own drag.
+                        *slot = None;
+                    } else if s.on {
+                        let d = s.axis.of(*pos - s.at);
                         let dt = (now - s.time).max(1.0 / 240.0) as f32;
-                        s.speed = s.speed * 0.4 + dx / dt * 0.6;
+                        s.speed = s.speed * 0.4 + d / dt * 0.6;
                         (s.at, s.time) = (*pos, now);
-                        out.push(wheel(dx));
+                        out.push(wheel(s.axis, d));
                     }
                 }
             }
@@ -83,7 +115,7 @@ pub fn feed(raw: &mut RawInput, row: Option<Rect>) -> bool {
         let dt = ((now - s.time) as f32).clamp(0.0, 0.05);
         s.time = now;
         if s.speed.abs() > STILL {
-            out.push(wheel(s.speed * dt));
+            out.push(wheel(s.axis, s.speed * dt));
             s.speed *= (-4.5 * dt).exp();
         } else {
             out.push(Event::PointerGone);
@@ -121,7 +153,8 @@ mod tests {
     /// One test: the slide is one static.
     #[test]
     fn a_slide_scrolls_a_tap_still_presses_and_a_flick_ends() {
-        let row = Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(400.0, 100.0)));
+        let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(400.0, 100.0));
+        let row = |pos: Pos2| area.contains(pos).then_some(Axis::X);
         // A tap passes through untouched.
         for (phase, time) in [(TouchPhase::Start, 0.0), (TouchPhase::End, 0.05)] {
             let mut raw = touch(phase, 200.0, time);

@@ -643,9 +643,12 @@ impl eframe::App for DeckAndroidApp {
         #[cfg(target_os = "android")]
         {
             drain_ime_queue(raw);
-            // The ribbon keeps its last place while a full-screen page covers it.
-            let row = deckcraft_ui_egui::phone_ribbon::row().filter(|_| self.app.backstage.is_none() && self.app.show.is_none());
-            if touch_scroll::feed(raw, row) {
+            let covered = self.app.backstage.is_some();
+            let row = deckcraft_ui_egui::phone_ribbon::row();
+            let started = !deckcraft_ui_egui::start::active() && self.app.show.is_none();
+            if touch_scroll::feed(raw, |pos| {
+                touch_scroll::axis_at(ctx, pos, row, covered).filter(|_| started)
+            }) {
                 ctx.request_repaint();
             }
             inject_double_click(raw);
