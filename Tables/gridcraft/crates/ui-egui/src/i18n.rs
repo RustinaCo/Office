@@ -199,7 +199,8 @@ impl Language {
     /// A label that needs two translations (Home's text "Orientation" vs Page Layout's print
     /// "Orientation") is keyed `context|label`: English shows only the part after the `|`.
     pub fn tr(self, text: &str) -> &str {
-        self.translated(text).unwrap_or_else(|| text.rsplit_once('|').map_or(text, |(_, label)| label))
+        let shown = self.translated(text).unwrap_or_else(|| text.rsplit_once('|').map_or(text, |(_, label)| label));
+        crate::rebrand::rebranded(shown, "GridCraft", "Rustina Tables")
     }
 
     /// A ribbon tab's name. Where a language names the tab differently from a command with the

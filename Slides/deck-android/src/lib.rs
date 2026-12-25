@@ -29,6 +29,9 @@ mod fonts;
 #[path = "../../../shared/ime_text.rs"]
 mod ime_text;
 mod insets;
+#[cfg(target_os = "android")]
+#[path = "../../../shared/seccomp.rs"]
+mod seccomp;
 #[path = "../../../shared/touch_scroll.rs"]
 mod touch_scroll;
 
@@ -1001,6 +1004,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if STARTED.swap(true, Ordering::SeqCst) {
         std::process::exit(0);
     }
+    seccomp::install();
     insets::init(&app);
     deckcraft_ui_egui::set_touch_ui(true);
     let _ = deckcraft_ui_egui::ribbon::fonts::ADD_FONT.set(|| {

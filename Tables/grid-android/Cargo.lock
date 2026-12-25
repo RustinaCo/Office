@@ -2694,6 +2694,7 @@ dependencies = [
  "gridcraft-engine",
  "gridcraft-ui-egui",
  "jni",
+ "libc",
  "log",
  "serde_json",
  "winit",

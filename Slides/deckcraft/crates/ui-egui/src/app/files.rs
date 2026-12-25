@@ -1080,7 +1080,7 @@ impl SlideApp {
                 });
                 match result {
                     Ok(()) => {
-                        self.set_status_message(crate::i18n::Message::Fmt("Saved {name}", vec![("name", path.display().to_string())]));
+                        self.set_status_message(crate::i18n::Message::Fmt("Saved {name}", vec![("name", shown_path(&path))]));
                         SaveOutcome::Saved
                     }
                     Err(e) => self.save_failure(name, e.to_string()),
@@ -1198,4 +1198,12 @@ pub(crate) fn save_target(doc: &deckcraft_engine::DocState) -> (String, &'static
 
 fn image_file_name(stem: &str, ext: &str, index: usize, single: bool) -> String {
     if single { format!("{stem}.{ext}") } else { format!("{stem}{}.{ext}", index + 1) }
+}
+
+/// `path` as a message names it: on Android the folder is the app's own copy's, so the file's name alone.
+fn shown_path(path: &Path) -> String {
+    match path.file_name() {
+        Some(name) if cfg!(target_os = "android") => name.to_string_lossy().into_owned(),
+        _ => path.display().to_string(),
+    }
 }

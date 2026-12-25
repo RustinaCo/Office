@@ -453,6 +453,8 @@ pub fn is_tablet_ui() -> bool {
     TABLET_UI.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+#[path = "../../../../../shared/rebrand.rs"]
+mod rebrand;
 #[path = "../../../../../shared/phone_ribbon.rs"]
 pub mod phone_ribbon;
 pub use phone_ribbon::{is_ime_up, set_ime_up};

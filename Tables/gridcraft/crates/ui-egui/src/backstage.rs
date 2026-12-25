@@ -785,7 +785,8 @@ fn save_as(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Outcom
     ui.horizontal(|ui| {
         let label = ui.label(lang.tr("Save as type"));
         egui::ComboBox::from_id_salt("backstage_save_type")
-            .width(280.0)
+            .width(ui.available_width().min(280.0))
+            .truncate()
             .selected_text(lang.tr(current))
             .show_ui(ui, |ui| {
                 for (ext, label) in SAVE_TYPES {

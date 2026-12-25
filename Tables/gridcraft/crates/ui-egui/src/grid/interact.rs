@@ -541,11 +541,21 @@ fn handle_press(app: &mut SheetApp, input: &InteractionInput<'_>) {
     if app.editor.is_some() && !app.commit_edit(0, 0, false, false) {
         return;
     }
+    // Under a finger the corner makes the selection larger, as in Excel's phone app: filling from it would write over
+    // the cells the user meant to select. Home > Fill still fills.
+    if on_handle(p) && cfg!(target_os = "android") {
+        if let Some(d) = app.session.active_mut() {
+            d.selection.anchor = sel.current().start;
+        }
+        app.grid.drag = Drag::Select;
+        app.grid.drag_select = true;
+        return;
+    }
     if on_handle(p) {
         app.grid.drag = Drag::Fill { target: None, menu: resp.drag_started_by(egui::PointerButton::Secondary) };
         return;
     }
-    if on_cur_border(p) && resp.drag_started() {
+    if on_cur_border(p) && resp.drag_started() && !cfg!(target_os = "android") {
         app.grid.drag = Drag::Move { grab: c, to: None };
         return;
     }
