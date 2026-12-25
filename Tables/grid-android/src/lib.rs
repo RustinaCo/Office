@@ -258,7 +258,7 @@ fn android_services() -> Services {
 }
 
 #[cfg(target_os = "android")]
-const OPEN_MIMES: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet,text/csv,text/plain,application/zip,application/octet-stream";
+const OPEN_MIMES: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet,text/csv,text/comma-separated-values,application/csv,text/tab-separated-values,text/plain,application/zip,application/octet-stream";
 
 #[cfg(target_os = "android")]
 fn android_pick_save(suggested: &str) -> Option<String> {
@@ -924,6 +924,8 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if let Some(home) = app.internal_data_path() {
         unsafe { std::env::set_var("HOME", &home) };
         fonts::install();
+        // Nothing else starts the scan here; without it no Persian face and no bundled family is found.
+        gridcraft_ui_egui::fonts::catalog();
     }
     let lib = app
         .external_data_path()

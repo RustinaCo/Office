@@ -94,6 +94,10 @@ scheme = "content"
 mime_type = "text/csv"
 
 [[package.metadata.android.application.activity.intent_filter.data]]
+scheme = "content"
+mime_type = "text/comma-separated-values"
+
+[[package.metadata.android.application.activity.intent_filter.data]]
 scheme = "file"
 mime_type = "*/*"
 
@@ -115,6 +119,9 @@ mime_type = "application/vnd.oasis.opendocument.spreadsheet"
 
 [[package.metadata.android.application.activity.intent_filter.data]]
 mime_type = "text/csv"
+
+[[package.metadata.android.application.activity.intent_filter.data]]
+mime_type = "text/comma-separated-values"
 
 [[package.metadata.android.application.activity.intent_filter.data]]
 mime_type = "text/plain"
