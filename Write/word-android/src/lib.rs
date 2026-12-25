@@ -370,7 +370,7 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
         return "image/png,image/jpeg,image/gif,image/webp,image/bmp".into();
     }
     if purpose.contains("font") {
-        return "font/ttf,font/otf,application/font-sfnt,application/font-woff".into();
+        return "font/*,application/x-font-ttf,application/x-font-otf,application/font-sfnt,application/vnd.ms-opentype,application/octet-stream".into();
     }
     if filters.iter().any(|f| {
         f.extensions
@@ -379,7 +379,7 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
     }) {
         return "image/*".into();
     }
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/vnd.oasis.opendocument.text,application/rtf,text/markdown,text/plain,application/zip,application/octet-stream".into()
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/vnd.oasis.opendocument.text,application/rtf,text/rtf,text/markdown,text/html,text/plain,application/zip,application/octet-stream".into()
 }
 
 #[cfg(target_os = "android")]

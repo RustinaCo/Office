@@ -408,7 +408,7 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
     }
     if purpose.contains("font") {
         // Straight to the phone's storage with font types only — no extra chooser steps.
-        return "font/ttf,font/otf,font/collection,application/x-font-ttf,application/x-font-otf,application/font-sfnt,application/octet-stream".into();
+        return "font/*,application/x-font-ttf,application/x-font-otf,application/font-sfnt,application/vnd.ms-opentype,application/octet-stream".into();
     }
     if purpose.contains("audio") {
         return "audio/*".into();
