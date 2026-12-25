@@ -296,7 +296,8 @@ pub(super) fn try_load(_paths: &[(&str, u32)]) -> Option<FontData> {
 
 fn home_fonts(file: &str) -> String {
     let home = std::env::var("HOME").unwrap_or_default();
-    format!("{home}/Library/Fonts/{file}")
+    let dir = if cfg!(target_os = "android") { ".fonts" } else { "Library/Fonts" };
+    format!("{home}/{dir}/{file}")
 }
 
 /// Every file in `files` under every directory in `dirs`, directory first, in the same order a

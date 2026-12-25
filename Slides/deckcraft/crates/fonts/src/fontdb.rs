@@ -32,13 +32,13 @@ pub fn bundled() -> Vec<&'static [u8]> {
 pub fn substitutes(family: &str) -> &'static [&'static str] {
     let f = family.to_ascii_lowercase();
     if is_monospace_family(&f) {
-        return &["Liberation Mono", "Courier New", "Menlo", "Courier", "DejaVu Sans Mono"];
+        return &["Liberation Mono", "Cousine", "Courier New", "Menlo", "Courier", "DejaVu Sans Mono"];
     }
     match f.as_str() {
         "calibri" | "calibri light" => &["Carlito", "Liberation Sans", "Arial", "Inter"],
         "cambria" | "cambria math" => &["Caladea", "Liberation Serif", "Times New Roman", "Merriweather"],
-        "arial" | "helvetica" | "helvetica neue" | "arial nova" => &["Liberation Sans", "Arial", "Helvetica Neue", "Helvetica", "Inter"],
-        "times new roman" | "times" => &["Liberation Serif", "Times New Roman", "Times", "Merriweather"],
+        "arial" | "helvetica" | "helvetica neue" | "arial nova" => &["Liberation Sans", "Arimo", "Arial", "Helvetica Neue", "Helvetica", "Inter"],
+        "times new roman" | "times" => &["Liberation Serif", "Tinos", "Times New Roman", "Times", "Merriweather"],
         "aptos" | "aptos display" | "aptos narrow" | "segoe ui" | "segoe ui light" | "segoe ui semibold" | "tahoma" | "verdana" => {
             &["Inter", "Helvetica Neue", "Arial", "Liberation Sans"]
         }

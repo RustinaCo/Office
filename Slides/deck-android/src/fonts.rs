@@ -65,6 +65,22 @@ bundled!(
     "Almarai-Bold.ttf"
 );
 
+/// The font of the default theme, from Write's copy.
+macro_rules! inter {
+    ($($name:literal),*) => {
+        const INTER: &[(&str, &[u8])] = &[
+            $(( $name, include_bytes!(concat!("../../../Write/wordcraft/assets/fonts/", $name)) as &[u8] ),)*
+        ];
+    };
+}
+
+inter!(
+    "Inter-Regular.ttf",
+    "Inter-Bold.ttf",
+    "Inter-Italic.ttf",
+    "Inter-BoldItalic.ttf"
+);
+
 /// Copy missing bundled fonts into `$HOME/.fonts`. Idempotent and cheap
 /// after the first launch (skips files that already match in size).
 pub fn install() {
@@ -73,7 +89,7 @@ pub fn install() {
     };
     let dir = std::path::Path::new(&home).join(".fonts");
     std::fs::create_dir_all(&dir).ok();
-    for (name, bytes) in BUNDLED {
+    for (name, bytes) in BUNDLED.iter().chain(INTER) {
         let dest = dir.join(name);
         let fresh = std::fs::metadata(&dest)
             .map(|m| m.len() != bytes.len() as u64)
