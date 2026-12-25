@@ -567,6 +567,8 @@ impl WordAndroidApp {
             }
         }
 
+        // File › Options opens on its list of pages.
+        app.ui.options_pane.clear();
         Self {
             app,
             settings,

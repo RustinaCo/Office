@@ -211,6 +211,23 @@ impl Strings {
     }
 }
 
+/// Settings of a desktop's mouse, folders, screen or start-up, which a phone has none of.
+const DESKTOP_ROWS: [&str; 13] = [
+    "advanced.keytips",
+    "general.textSmoothing",
+    "general.fontDownloadNotice",
+    "general.defaultApp",
+    "general.showCommunity",
+    "general.startScreen",
+    "save.defaultFileLocation",
+    "advanced.insertKeyOvertype",
+    "advanced.displayServer",
+    "advanced.templatesFolder",
+    "advanced.scrollSpeed",
+    "advanced.touchpadScrollSpeed",
+    "advanced.customizeKeyboard",
+];
+
 /// The Options page's side of the preferences page: the rows built from the app, and the commands
 /// each edit runs. Built and dropped within one pass.
 pub(crate) struct OptionsModel<'a> {
@@ -654,7 +671,17 @@ impl PreferencesModel for OptionsModel<'_> {
         let advanced = page_of("advanced", tl!("Advanced"), groups);
 
         let agents = PageSpec::custom("agents", tl!("Agents"));
-        vec![general, display, proofing, save, language, accessibility, advanced, agents]
+        let mut pages = vec![general, display, proofing, save, language, accessibility, advanced, agents];
+        if crate::mobile() {
+            for page in &mut pages {
+                for group in &mut page.groups {
+                    group.rows.retain(|row| !DESKTOP_ROWS.contains(&row.key));
+                }
+                page.groups.retain(|group| !group.rows.is_empty());
+            }
+            pages.retain(|page| page.id != "agents");
+        }
+        pages
     }
 
     fn set(&mut self, key: &str, value: PrefValue) {
@@ -1136,18 +1163,36 @@ fn default_app_row(_app: &mut WordApp, _ui: &mut Ui) -> bool {
 
 /// The Options page.
 pub fn page(app: &mut WordApp, ui: &mut Ui) {
+    let phone = crate::is_mobile_narrow(ui);
     // The page title, as the other File pages' (production's 26 pt semibold).
     Text::new(tl!("Options")).role(TypeRole::Display).show(ui);
+    // An upright phone lists the pages first, then shows one of them; its Back returns to the list.
+    if phone && !PANES.contains(&app.ui.options_pane.as_str()) {
+        let pages: Vec<(String, String)> =
+            OptionsModel::new(app, 1.0, true).pages().iter().map(|page| (page.id.to_owned(), page.title.to_owned())).collect();
+        for (id, title) in pages {
+            if Button::new(title).id_salt(("options-page", id.as_str())).variant(craft::theme::Variant::GHOST).sizing(craft::ui::contract::Sizing::FillWidth).align(craft::ui::primitives::HAlign::Start).show(ui).clicks > 0 {
+                app.ui.options_pane = id;
+            }
+        }
+        return;
+    }
     let current = if PANES.contains(&app.ui.options_pane.as_str()) { app.ui.options_pane.clone() } else { "general".to_string() };
     let native = ui.ctx().native_pixels_per_point().unwrap_or(1.0);
     let motion_full = app.resolved_root().motion == MotionMode::Full;
     // The page list is the state's; a command that set `options_pane` since the last pass wins.
     // PLAN: assumed field `options_state: PreferencesState` on WordApp (app-hub)
     let mut state = std::mem::take(&mut app.options_state);
-    state.selected = current;
+    state.selected = current.clone();
     {
         let mut model = OptionsModel::new(app, native, motion_full);
-        PreferencesPage::new(Bind::bound(&mut state)).show(ui, &mut model);
+        if phone {
+            let title = model.pages().iter().find(|page| page.id == current).map(|page| page.title.to_owned());
+            Text::new(title.unwrap_or_default()).role(TypeRole::Title).show(ui);
+            crate::phone_prefs::show(ui, &mut model, &current);
+        } else {
+            PreferencesPage::new(Bind::bound(&mut state)).show(ui, &mut model);
+        }
     }
     if PANES.contains(&state.selected.as_str()) {
         app.ui.options_pane = state.selected.clone();

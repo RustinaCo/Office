@@ -268,6 +268,8 @@ struct PreferencesDialog {
     scale_shown: f64,
     autocorrect: Option<AutoCorrectForm>,
     actions: Vec<Value>,
+    /// An upright phone, where the page is drawn by [`crate::phone_prefs`]: a card's label leaves a drop-down no room.
+    phone: bool,
     /// The AI Integrations page, where agents may use the window.
     #[cfg(not(target_arch = "wasm32"))]
     agents: Option<AgentsPart>,
@@ -315,6 +317,9 @@ impl PreferencesModel for PreferencesDialog {
         );
         let mut page = PageSpec::new("preferences", tl!("Preferences"), Vec::new()).resettable(false);
         page.groups = vec![general, editing];
+        if self.phone {
+            page = PageSpec::custom("preferences", tl!("Preferences")).resettable(false);
+        }
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut pages = vec![page];
         #[cfg(not(target_arch = "wasm32"))]
@@ -368,6 +373,13 @@ impl PreferencesModel for PreferencesDialog {
     }
 
     fn custom_page(&mut self, ui: &mut Ui, page: &str) -> bool {
+        if page == "preferences" {
+            let before = self.draft.clone();
+            self.phone = false;
+            crate::phone_prefs::show(ui, self, page);
+            self.phone = true;
+            return self.draft != before;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if page == crate::agents::PAGE
             && let Some(agents) = self.agents.as_mut()
@@ -453,6 +465,7 @@ impl StackDialog for PreferencesDialog {
         let mut state = std::mem::take(&mut self.state);
         // On macOS Preferences is a window of its own, as in Keynote and PowerPoint; elsewhere it stays a layer over
         // the presentation.
+        self.phone = crate::is_mobile_narrow(ui);
         let mut window = PreferencesWindow::new(Bind::bound(&mut state)).layout(PreferencesLayout::Cards).mode(PreferencesMode::LiveCancel);
         if !cfg!(target_os = "macos") {
             window = window.embedded();
@@ -533,6 +546,7 @@ pub(crate) fn open(app: &mut SlideApp, ctx: &Context, host: &mut DialogHost, _pa
             draft,
             autocorrect: None,
             actions: Vec::new(),
+            phone: false,
             #[cfg(not(target_arch = "wasm32"))]
             agents: crate::agents::page_state(app).map(|(settings, status, mcp_flag)| AgentsPart::new(settings, status, mcp_flag)),
         });

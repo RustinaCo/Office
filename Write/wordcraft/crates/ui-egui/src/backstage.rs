@@ -176,9 +176,13 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
     }
     // A phone shows one panel at a time: the menu ("home"), or the picked page under a back bar.
     let one_panel = crate::mobile() && !crate::is_tablet_ui();
+    let upright = crate::is_mobile_narrow(ui);
     while let Some((command, _)) = cx.take_command::<BackstagePageCommand>() {
         match command {
             // On a phone a page steps back to the menu, which its own Back then closes.
+            BackstagePageCommand::Back if upright && app.ui.backstage_page == "options" && !app.ui.options_pane.is_empty() => {
+                app.ui.options_pane.clear();
+            }
             BackstagePageCommand::Back if one_panel && app.ui.backstage_page != "home" => app.ui.backstage_page = "home".into(),
             BackstagePageCommand::Back => {
                 let _ = app.run("ui.backstage", json!({"value": false}));

@@ -99,6 +99,9 @@ fn agents_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
 /// The display theme, interface language, default zoom, default currency and currency position
 /// controls of the General section.
 fn general_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
+    // An upright phone has no room for the wide columns.
+    let narrow = crate::is_mobile_narrow(ui);
+    let combo = if narrow { 110.0 } else { 160.0 };
     egui::Grid::new("backstage_options_general").num_columns(2).spacing(vec2(18.0, 10.0)).show(ui, |ui| {
         let label = ui.label(lang.tr("Display theme"));
         let mode = app.ui.theme_mode();
@@ -108,7 +111,7 @@ fn general_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
             _ => "Light",
         };
         egui::ComboBox::from_id_salt("backstage_theme")
-            .width(160.0)
+            .width(combo)
             .selected_text(lang.tr(current))
             .show_ui(ui, |ui| {
                 for (value, label) in [("system", "System"), ("light", "Light"), ("dark", "Dark")] {
@@ -122,7 +125,7 @@ fn general_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
         ui.end_row();
         let label = ui.label(lang.tr("Interface language"));
         egui::ComboBox::from_id_salt("backstage_language")
-            .width(160.0)
+            .width(combo)
             .selected_text(lang.name())
             .show_ui(ui, |ui| {
                 for l in i18n::Language::for_picker() {
@@ -136,7 +139,7 @@ fn general_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
         ui.end_row();
         #[cfg(not(target_arch = "wasm32"))]
         regional_format(app, ui, lang);
-        let label = ui.label(lang.tr("Default zoom for new workbooks"));
+        let label = ui.label(lang.tr(if narrow { "Default zoom" } else { "Default zoom for new workbooks" }));
         let mut zoom = app.session.prefs.default_zoom.clamp(10, 400);
         if ui.add(egui::DragValue::new(&mut zoom).range(10..=400).suffix("%")).labelled_by(label.id).changed() {
             app.run_or_alert("view.defaultZoom", json!({"percent": zoom}));
@@ -146,7 +149,7 @@ fn general_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
         let currency = app.session.prefs.default_accounting_currency.clone();
         let label = ui.label(lang.tr("Default currency"));
         egui::ComboBox::from_id_salt("backstage_default_accounting_currency")
-            .width(160.0)
+            .width(combo)
             .selected_text(match currency.as_str() {
                 "EUR" => "EUR (€)",
                 "GBP" => "GBP (£)",
@@ -167,7 +170,7 @@ fn general_options(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
         let position = app.session.prefs.accounting_symbol_position.clone();
         let label = ui.label(lang.tr("Currency position"));
         egui::ComboBox::from_id_salt("backstage_accounting_position")
-            .width(160.0)
+            .width(combo)
             .selected_text(lang.tr(match position.as_str() {
                 "before" => "Before number",
                 "after" => "After number",
@@ -298,7 +301,7 @@ fn regional_format(app: &mut SheetApp, ui: &mut Ui, lang: Language) {
     let system = lang.tr("System");
     let selected = region::find(&current).map_or_else(|| system.to_owned(), |r| format!("{} ({})", r.name, r.tag));
     egui::ComboBox::from_id_salt("backstage_region")
-        .width(160.0)
+        .width(if crate::is_mobile_narrow(ui) { 110.0 } else { 160.0 })
         .selected_text(selected)
         .show_ui(ui, |ui| {
             if ui.selectable_label(current == "auto", system).clicked() {

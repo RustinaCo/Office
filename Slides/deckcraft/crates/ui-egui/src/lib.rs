@@ -334,6 +334,8 @@ pub fn is_touch_ui() -> bool {
     TOUCH_UI.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+#[path = "../../../../../shared/phone_prefs.rs"]
+pub(crate) mod phone_prefs;
 #[path = "../../../../../shared/phone_ribbon.rs"]
 pub mod phone_ribbon;
 pub use phone_ribbon::{is_ime_up, set_ime_up};
