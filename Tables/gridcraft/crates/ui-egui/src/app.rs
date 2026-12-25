@@ -221,11 +221,7 @@ impl SheetApp {
     /// Lays out the whole window.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         // Mobile launch splash, then the start screen, before anything else is drawn.
-        if crate::start::splash(ui) {
-            return;
-        }
-        if crate::start::start_active() {
-            crate::start::show_start(self, ui);
+        if crate::start::show(self, ui) {
             return;
         }
         let ctx = ui.ctx().clone();

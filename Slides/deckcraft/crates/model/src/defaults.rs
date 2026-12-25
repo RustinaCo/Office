@@ -463,7 +463,7 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
 
     let (title_style, body_style, other_style) = master_styles();
     b.next += 1;
-    let master = Master {
+    let mut master = Master {
         id: MasterId(b.next),
         name: theme.name.clone(),
         theme,
@@ -477,6 +477,10 @@ pub fn build_master(size: Size, theme: Theme, first_id: u32) -> (Master, u32) {
         preserve: false,
         raw_ext: None,
     };
+    crate::theme_art::dress(&mut master, size, || {
+        b.next += 1;
+        Some(b.next)
+    });
     (master, b.next + 1)
 }
 

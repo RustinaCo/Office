@@ -141,7 +141,9 @@ fn config_dir() -> Option<PathBuf> {
 
 #[cfg(target_os = "android")]
 fn load_prefs(app: &mut SheetApp) -> bool {
-    let Some(dir) = config_dir() else { return false };
+    let Some(dir) = config_dir() else {
+        return false;
+    };
     if let Ok(b) = std::fs::read(dir.join("ui.json"))
         && let Ok(ui) = serde_json::from_slice::<gridcraft_ui_egui::UiState>(&b)
     {
@@ -437,6 +439,7 @@ impl GridAndroidApp {
     /// Poll for inbound VIEW / SEND files even when the activity receives a new intent.
     fn poll_inbound(&mut self) {
         if let Some((name, saf_uri, bytes)) = bridge::inbound_share() {
+            gridcraft_ui_egui::start::dismiss();
             let Some(dir) = LIB_DIR.get() else { return };
             std::fs::create_dir_all(dir).ok();
             let stem = Path::new(&name)
@@ -463,11 +466,19 @@ impl GridAndroidApp {
     /// Whenever a workbook backed by a SAF URI has been written to its staging
     /// file (via Save or AutoSave), push the updated bytes back to the SAF URI.
     fn sync_saf_on_save(&mut self) {
-        let Some(doc) = self.0.session.active() else { return };
-        let Some(path_str) = doc.path.as_deref() else { return };
+        let Some(doc) = self.0.session.active() else {
+            return;
+        };
+        let Some(path_str) = doc.path.as_deref() else {
+            return;
+        };
         let path = PathBuf::from(path_str);
-        let Some(uri) = saf_uri_for(&path) else { return };
-        let Ok(meta) = std::fs::metadata(&path) else { return };
+        let Some(uri) = saf_uri_for(&path) else {
+            return;
+        };
+        let Ok(meta) = std::fs::metadata(&path) else {
+            return;
+        };
         let Ok(mtime) = meta.modified() else { return };
         let needs_sync = synced_mtimes()
             .lock()
@@ -641,7 +652,11 @@ impl GridAndroidApp {
     fn poll_picker(&mut self) {
         if bridge::take_cancelled() {
             let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
-            if let Some(Pending::WriteUri { library, record_saf: true }) = pending {
+            if let Some(Pending::WriteUri {
+                library,
+                record_saf: true,
+            }) = pending
+            {
                 // User cancelled Save As: remove provisional path so workbook remains dirty/unnamed if unbacked.
                 let _ = std::fs::remove_file(&library);
                 if let Some(doc) = self.0.session.active_mut()
@@ -655,7 +670,10 @@ impl GridAndroidApp {
         if let Some((name, saf_uri, bytes)) = bridge::take_open() {
             match PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 Some(Pending::Picture(inbox)) => {
-                    inbox.lock().unwrap_or_else(|e| e.into_inner()).push((name, bytes));
+                    inbox
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push((name, bytes));
                     return;
                 }
                 Some(Pending::Font) => {
@@ -699,7 +717,11 @@ impl GridAndroidApp {
         }
         if let Some(uri) = bridge::take_create_uri() {
             let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
-            if let Some(Pending::WriteUri { library, record_saf }) = pending {
+            if let Some(Pending::WriteUri {
+                library,
+                record_saf,
+            }) = pending
+            {
                 match std::fs::read(&library) {
                     Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
                         if record_saf {
@@ -810,6 +832,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         LIB_DIR.set(dir).ok();
     }
     if let Some((name, saf_uri, bytes)) = bridge::inbound_share() {
+        gridcraft_ui_egui::start::dismiss();
         eprintln!("grid-android: inbound file {name} ({} bytes)", bytes.len());
         if let Some(dir) = LIB_DIR.get() {
             let stem = Path::new(&name)

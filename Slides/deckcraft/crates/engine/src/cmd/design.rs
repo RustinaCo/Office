@@ -302,10 +302,22 @@ fn apply_opened_theme(s: &mut Session) -> Result<Value> {
             m.theme = theme;
             m.name = opened.master_name;
             m.color_map = opened.color_map;
+            dress(doc, mi);
             Ok(())
         })?;
     }
     Ok(response)
+}
+
+/// Gives master `mi` the decorative shapes of the theme it now has, in place of the last theme's.
+fn dress(doc: &mut Presentation, mi: usize) {
+    let Some(master) = doc.masters.get(mi) else { return };
+    let count = deckcraft_model::theme_art::pieces(&master.theme.name).len();
+    let mut ids = (0..count).filter_map(|_| doc.alloc_id()).collect::<Vec<_>>().into_iter();
+    let size = doc.slide_size;
+    if let Some(master) = doc.masters.get_mut(mi) {
+        deckcraft_model::theme_art::dress(Arc::make_mut(master), size, || ids.next());
+    }
 }
 
 fn theme(s: &mut Session, p: &Value) -> Result<Value> {
@@ -322,6 +334,7 @@ fn theme(s: &mut Session, p: &Value) -> Result<Value> {
         m.theme = t.clone();
         m.name = t.name.clone();
         m.color_map = vec![];
+        dress(doc, mi);
         Ok(())
     })?;
     Ok(json!({"theme": name}))
@@ -363,6 +376,7 @@ fn browse_theme(s: &mut Session, p: &Value) -> Result<Value> {
         let m = Arc::make_mut(doc.masters.get_mut(mi).ok_or_else(|| bad("design.browseTheme", "no master"))?);
         m.theme = theme;
         m.color_map = vec![];
+        dress(doc, mi);
         Ok(())
     })?;
     Ok(json!({"theme": name}))

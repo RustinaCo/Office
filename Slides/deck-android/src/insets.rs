@@ -96,8 +96,8 @@ pub fn refresh(left_dp: f32, top_dp: f32, right_dp: f32, bottom_dp: f32, ime_dp:
 pub fn init(app: &AndroidApp) {
     let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) };
     let activity_raw = app.activity_as_ptr() as jni::sys::jobject;
-    let outcome: Result<Option<(f32, f32, f32, f32)>, jni::errors::Error> =
-        vm.attach_current_thread(|env: &mut Env| {
+    let outcome: Result<Option<(f32, f32, f32, f32)>, jni::errors::Error> = vm
+        .attach_current_thread(|env: &mut Env| {
             let activity = unsafe { JObject::from_raw(env, activity_raw) };
             let found =
                 try_window_insets(env, &activity).or_else(|| try_dimen_fallback(env, &activity));
@@ -108,7 +108,9 @@ pub fn init(app: &AndroidApp) {
         });
     match outcome {
         Ok(Some((left, top, right, bottom))) => {
-            eprintln!("deck-android: system insets L={left:.1} T={top:.1} R={right:.1} B={bottom:.1}");
+            eprintln!(
+                "deck-android: system insets L={left:.1} T={top:.1} R={right:.1} B={bottom:.1}"
+            );
             store(left, top, right, bottom, 0.0);
         }
         _ => eprintln!("deck-android: inset query failed, using fallback dp"),
@@ -173,10 +175,26 @@ fn try_window_insets(env: &mut Env, activity: &JObject) -> Option<(f32, f32, f32
         .ok()?
         .l()
         .ok()?;
-    let left_px: jint = env.get_field(&sys, jni_str!("left"), jni_sig!("I")).ok()?.i().ok()?;
-    let top_px: jint = env.get_field(&sys, jni_str!("top"), jni_sig!("I")).ok()?.i().ok()?;
-    let right_px: jint = env.get_field(&sys, jni_str!("right"), jni_sig!("I")).ok()?.i().ok()?;
-    let bottom_px: jint = env.get_field(&sys, jni_str!("bottom"), jni_sig!("I")).ok()?.i().ok()?;
+    let left_px: jint = env
+        .get_field(&sys, jni_str!("left"), jni_sig!("I"))
+        .ok()?
+        .i()
+        .ok()?;
+    let top_px: jint = env
+        .get_field(&sys, jni_str!("top"), jni_sig!("I"))
+        .ok()?
+        .i()
+        .ok()?;
+    let right_px: jint = env
+        .get_field(&sys, jni_str!("right"), jni_sig!("I"))
+        .ok()?
+        .i()
+        .ok()?;
+    let bottom_px: jint = env
+        .get_field(&sys, jni_str!("bottom"), jni_sig!("I"))
+        .ok()?
+        .i()
+        .ok()?;
     let density = display_density(env, activity)?;
     Some((
         left_px as f32 / density,

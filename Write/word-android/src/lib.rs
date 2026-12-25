@@ -15,9 +15,7 @@ use craft::platform::clipboard::{
     Clipboard, ClipboardBackend, ClipboardError, ClipboardImage, Flavor, TEXT,
 };
 use craft::platform::open::{DroppedFile, FileIntake, IntakeSender};
-use craft::settings::{
-    LegacyFile, Location, OpenOptions, SettingsStore, SharedSettings, Source,
-};
+use craft::settings::{LegacyFile, Location, OpenOptions, SettingsStore, SharedSettings, Source};
 use craft::ui::InstallSpec;
 use craft::ui::shell::embed;
 use craft::window::system::NoWindows;
@@ -129,7 +127,11 @@ fn settings_dir() -> Option<PathBuf> {
 
 enum ActivePick {
     Open(PickId),
-    Save { id: PickId, library: PathBuf, record_saf: bool },
+    Save {
+        id: PickId,
+        library: PathBuf,
+        record_saf: bool,
+    },
 }
 
 struct AndroidFilesState {
@@ -174,8 +176,10 @@ impl Files for AndroidFiles {
         if matches!(request.kind, PickKind::Folder) {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             st.pending_order.retain(|(pid, _)| *pid != id);
-            st.answers
-                .insert(id.0, Picked::Unavailable("folder picker unavailable on Android".into()));
+            st.answers.insert(
+                id.0,
+                Picked::Unavailable("folder picker unavailable on Android".into()),
+            );
             return id;
         }
         #[cfg(target_os = "android")]
@@ -379,7 +383,11 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
     if purpose.contains("font") {
         return "font/ttf,font/otf,application/font-sfnt,application/font-woff".into();
     }
-    if filters.iter().any(|f| f.extensions.iter().any(|e| e == "png" || e == "jpg" || e == "jpeg")) {
+    if filters.iter().any(|f| {
+        f.extensions
+            .iter()
+            .any(|e| e == "png" || e == "jpg" || e == "jpeg")
+    }) {
         return "image/*".into();
     }
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,application/vnd.oasis.opendocument.text,application/rtf,text/markdown,text/plain,application/zip,application/octet-stream".into()
@@ -444,11 +452,10 @@ impl WordAndroidApp {
 
         let dir = settings_dir();
         let mut options = match &dir {
-            Some(d) => OpenOptions::new(Location::Dir(d.clone()))
-                .legacy(vec![LegacyFile {
-                    paths: vec![d.join("ui.json")],
-                    parse: legacy_ui_json_slots,
-                }]),
+            Some(d) => OpenOptions::new(Location::Dir(d.clone())).legacy(vec![LegacyFile {
+                paths: vec![d.join("ui.json")],
+                parse: legacy_ui_json_slots,
+            }]),
             None => OpenOptions::new(Location::Memory),
         };
         options = options.debounce(std::time::Duration::ZERO);
@@ -555,7 +562,11 @@ impl WordAndroidApp {
 #[cfg(target_os = "android")]
 fn touch_interface_size() -> Option<wordcraft_ui_egui::theme::InterfaceSize> {
     let scale = f64::from(insets::display_scale().unwrap_or(TOUCH_DISPLAY_SCALE));
-    let pct = if insets::is_tablet() { 105 } else { TOUCH_INTERFACE_SCALE_PERCENT };
+    let pct = if insets::is_tablet() {
+        105
+    } else {
+        TOUCH_INTERFACE_SCALE_PERCENT
+    };
     wordcraft_ui_egui::theme::InterfaceSize::from_percent(scale * f64::from(pct))
 }
 
@@ -565,6 +576,7 @@ impl eframe::App for WordAndroidApp {
         {
             self.poll_picker();
             if let Some((name, _uri, bytes)) = bridge::inbound_share() {
+                wordcraft_ui_egui::start::dismiss();
                 self.intake_sender.dropped(vec![DroppedFile {
                     path: None,
                     name,
@@ -646,7 +658,9 @@ impl WordAndroidApp {
             CLOSED.store(true, Ordering::SeqCst);
         }
         let retapped = field.is_some_and(|field| {
-            ctx.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| field.contains(p)))
+            ctx.input(|i| {
+                i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| field.contains(p))
+            })
         });
         if !ime_active || (retapped && !closed) {
             CLOSED.store(false, Ordering::SeqCst);
@@ -783,7 +797,8 @@ impl WordAndroidApp {
                 if let Some(path) = staged_path {
                     st.answers.insert(id.0, Picked::Paths(vec![path]));
                 } else {
-                    st.answers.insert(id.0, Picked::Contents(vec![(name, bytes)]));
+                    st.answers
+                        .insert(id.0, Picked::Contents(vec![(name, bytes)]));
                 }
             } else {
                 drop(st);
@@ -798,7 +813,12 @@ impl WordAndroidApp {
         }
         if let Some(uri) = bridge::take_create_uri() {
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(ActivePick::Save { id, library, record_saf }) = st.active.take() {
+            if let Some(ActivePick::Save {
+                id,
+                library,
+                record_saf,
+            }) = st.active.take()
+            {
                 st.pending_order.retain(|(pid, _)| *pid != id);
                 match std::fs::read(&library) {
                     Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
@@ -847,9 +867,9 @@ impl WordAndroidApp {
             egui::Color32::WHITE
         };
         let (left_dp, top_dp, right_dp, bottom_dp, ime_bottom_dp) = insets::current_all();
-        let zoom =
-            (ctx.pixels_per_point() / insets::display_scale().unwrap_or(TOUCH_DISPLAY_SCALE))
-                .max(0.1);
+        let zoom = (ctx.pixels_per_point()
+            / insets::display_scale().unwrap_or(TOUCH_DISPLAY_SCALE))
+        .max(0.1);
         let frame = egui::Frame::NONE.fill(bar);
         egui::Panel::top("word_android_safe_top")
             .exact_size(top_dp / zoom)
@@ -991,6 +1011,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         LIB_DIR.set(dir).ok();
     }
     if let Some((name, _uri, bytes)) = bridge::inbound_share() {
+        wordcraft_ui_egui::start::dismiss();
         EARLY_SHARES
             .lock()
             .unwrap_or_else(|e| e.into_inner())

@@ -18,6 +18,7 @@ pub mod style;
 pub mod table;
 pub mod text;
 pub mod theme;
+pub mod theme_art;
 mod trendline;
 pub mod words;
 

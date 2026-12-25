@@ -166,7 +166,6 @@ pub fn ime_take_done() -> bool {
     .unwrap_or(false)
 }
 
-
 pub fn ime_show() {
     with_class(|env, cls| {
         env.call_static_method(cls, jni_str!("imeShow"), jni_sig!("()V"), &[])

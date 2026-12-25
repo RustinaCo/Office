@@ -268,12 +268,40 @@ fn color_scheme_sample(key: u64, scheme: &ColorScheme) -> FacePaint {
 }
 
 /// Paints the document colours of a theme, with the interface's border role.
+/// The theme's master art over the tile `r`: each piece's outline, cut at the tile's edges.
+fn theme_art_shapes(r: Rect, th: &deckcraft_model::Theme) -> Vec<egui::Shape> {
+    let corner = |x: f64, y: f64| pos2(r.min.x + r.width() * x as f32, r.min.y + r.height() * y as f32);
+    deckcraft_model::theme_art::pieces(&th.name)
+        .iter()
+        .map(|piece| {
+            let [x, y, w, h] = piece.at;
+            let color = theme::to_color32(th.colors.get(piece.slot)).gamma_multiply(piece.alpha as f32 / 100.0);
+            let mut points = match piece.geom {
+                "rtTriangle" => vec![corner(x, y), corner(x + w, y + h), corner(x, y + h)],
+                "ellipse" | "teardrop" => (0..40)
+                    .map(|k| {
+                        let (sin, cos) = (f64::from(k) * std::f64::consts::TAU / 40.0).sin_cos();
+                        corner(x + w * (0.5 + 0.5 * cos), y + h * (0.5 + 0.5 * sin))
+                    })
+                    .collect(),
+                "frame" => return egui::Shape::rect_stroke(Rect::from_min_max(corner(x, y), corner(x + w, y + h)), 0.0, egui::Stroke::new(1.5, color), egui::StrokeKind::Inside),
+                _ => vec![corner(x, y), corner(x + w, y), corner(x + w, y + h), corner(x, y + h)],
+            };
+            for point in &mut points {
+                *point = r.clamp(*point);
+            }
+            egui::Shape::convex_polygon(points, color, egui::Stroke::NONE)
+        })
+        .collect()
+}
+
 pub fn paint_theme_tile(cx: &ContentPainterCx<'_>, r: Rect, th: &deckcraft_model::Theme) {
     let bg = DataColor::new(theme::to_color32(th.colors.get(deckcraft_color::SchemeSlot::Lt1)));
     let fg = DataColor::new(theme::to_color32(th.colors.get(deckcraft_color::SchemeSlot::Dk1)));
+    cx.with_draw(|draw| draw.data_fill(&PaintShape::Rect(r, CornerRadius::same(2)), bg));
+    cx.data_shapes(theme_art_shapes(r, th));
     cx.with_draw(|draw| {
         let outline = PaintShape::Rect(r, CornerRadius::same(2));
-        draw.data_fill(&outline, bg);
         let runs = [DocRun::new("Aa", FontRef::proportional(), r.height() * 0.38, fg)];
         draw.doc(Rect::from_min_max(r.min + vec2(8.0, r.height() * 0.23), r.max), &DocText::new(&runs));
         let width = (r.width() - 16.0) / 6.0;

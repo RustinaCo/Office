@@ -86,7 +86,11 @@ fn saf_map() -> &'static Mutex<HashMap<PathBuf, String>> {
         let map = saf_map_file()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|s| serde_json::from_str::<HashMap<String, String>>(&s).ok())
-            .map(|raw| raw.into_iter().map(|(k, v)| (PathBuf::from(k), v)).collect())
+            .map(|raw| {
+                raw.into_iter()
+                    .map(|(k, v)| (PathBuf::from(k), v))
+                    .collect()
+            })
             .unwrap_or_default();
         Mutex::new(map)
     })
@@ -130,11 +134,7 @@ fn is_presentation_name(name: &str) -> bool {
 }
 
 #[cfg(target_os = "android")]
-fn cache_inbound_presentation(
-    name: &str,
-    bytes: &[u8],
-    uri: Option<String>,
-) -> Option<PathBuf> {
+fn cache_inbound_presentation(name: &str, bytes: &[u8], uri: Option<String>) -> Option<PathBuf> {
     if !is_presentation_name(name) {
         return None;
     }
@@ -223,8 +223,10 @@ impl Files for AndroidFiles {
         if matches!(request.kind, PickKind::Folder) {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             st.pending_order.retain(|(pid, _)| *pid != id);
-            st.answers
-                .insert(id.0, Picked::Unavailable("folder picker unavailable on Android".into()));
+            st.answers.insert(
+                id.0,
+                Picked::Unavailable("folder picker unavailable on Android".into()),
+            );
             return id;
         }
         #[cfg(target_os = "android")]
@@ -439,10 +441,11 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
     if purpose.contains("video") {
         return "video/*".into();
     }
-    if filters
-        .iter()
-        .any(|f| f.extensions.iter().any(|e| e == "png" || e == "jpg" || e == "jpeg"))
-    {
+    if filters.iter().any(|f| {
+        f.extensions
+            .iter()
+            .any(|e| e == "png" || e == "jpg" || e == "jpeg")
+    }) {
         return "image/*".into();
     }
     "application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.presentationml.slideshow,application/vnd.openxmlformats-officedocument.presentationml.template,application/vnd.ms-powerpoint,application/zip,application/octet-stream,text/plain,image/png,image/jpeg".into()
@@ -535,6 +538,7 @@ impl DeckAndroidApp {
             let mut shares = EARLY_SHARES.lock().unwrap_or_else(|e| e.into_inner());
             if !shares.is_empty() {
                 has_inbound = true;
+                deckcraft_ui_egui::start::dismiss();
                 let mut open_paths = Vec::new();
                 let mut dropped = Vec::new();
                 for (name, bytes, uri) in shares.drain(..) {
@@ -664,6 +668,7 @@ impl eframe::App for DeckAndroidApp {
             if n % 30 == 0
                 && let Some((name, bytes, uri)) = bridge::inbound_share()
             {
+                deckcraft_ui_egui::start::dismiss();
                 if let Some(cached) = cache_inbound_presentation(&name, &bytes, uri) {
                     self.intake_sender.open(vec![cached]);
                 } else {
@@ -701,7 +706,9 @@ impl DeckAndroidApp {
             CLOSED.store(true, Ordering::SeqCst);
         }
         let retapped = field.is_some_and(|field| {
-            ctx.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| field.contains(p)))
+            ctx.input(|i| {
+                i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| field.contains(p))
+            })
         });
         if !ime_active || (retapped && !closed) {
             CLOSED.store(false, Ordering::SeqCst);
@@ -792,7 +799,8 @@ impl DeckAndroidApp {
         }
         if let Some((name, bytes, uri)) = bridge::take_open() {
             if FONT_PICK.swap(false, Ordering::SeqCst) {
-                let done = fonts::add(&name, &bytes).map(|()| self.app.run("font.rescan", serde_json::json!({})));
+                let done = fonts::add(&name, &bytes)
+                    .map(|()| self.app.run("font.rescan", serde_json::json!({})));
                 self.app.notify(match done {
                     Ok(_) => format!("Added {name}"),
                     Err(e) => e,
@@ -809,7 +817,8 @@ impl DeckAndroidApp {
                 if !is_media && let Some(cached) = cache_inbound_presentation(&name, &bytes, uri) {
                     st.answers.insert(id.0, Picked::Paths(vec![cached]));
                 } else {
-                    st.answers.insert(id.0, Picked::Contents(vec![(name, bytes)]));
+                    st.answers
+                        .insert(id.0, Picked::Contents(vec![(name, bytes)]));
                 }
             } else {
                 drop(st);
@@ -887,16 +896,32 @@ impl DeckAndroidApp {
         }
         let painter = ui.painter();
         if t > 0.0 {
-            painter.rect_filled(egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, safe.min.y)), 0.0, bar);
+            painter.rect_filled(
+                egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, safe.min.y)),
+                0.0,
+                bar,
+            );
         }
         if b > 0.0 {
-            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(full.min.x, safe.max.y), full.max), 0.0, bar);
+            painter.rect_filled(
+                egui::Rect::from_min_max(egui::pos2(full.min.x, safe.max.y), full.max),
+                0.0,
+                bar,
+            );
         }
         if l > 0.0 {
-            painter.rect_filled(egui::Rect::from_min_max(full.min, egui::pos2(safe.min.x, full.max.y)), 0.0, bar);
+            painter.rect_filled(
+                egui::Rect::from_min_max(full.min, egui::pos2(safe.min.x, full.max.y)),
+                0.0,
+                bar,
+            );
         }
         if r > 0.0 {
-            painter.rect_filled(egui::Rect::from_min_max(egui::pos2(safe.max.x, full.min.y), full.max), 0.0, bar);
+            painter.rect_filled(
+                egui::Rect::from_min_max(egui::pos2(safe.max.x, full.min.y), full.max),
+                0.0,
+                bar,
+            );
         }
         ui.set_clip_rect(safe);
     }
@@ -1003,11 +1028,7 @@ fn inject_double_click(raw: &mut egui::RawInput) {
 
 #[cfg(target_os = "android")]
 fn inject_right_click(raw: &mut egui::RawInput) {
-    let Some(pos) = RIGHT_CLICK
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
-    else {
+    let Some(pos) = RIGHT_CLICK.lock().unwrap_or_else(|e| e.into_inner()).take() else {
         return;
     };
     use egui::{Event, Modifiers, PointerButton};

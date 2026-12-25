@@ -1,181 +1,40 @@
-//! Mobile launch splash + start screen (new / import / settings + credits).
-//!
-//! Desktop rendering is untouched: everything here early-outs unless this is
-//! an Android build showing its first frames.
+//! Phone launch splash and start screen; the drawing is shared by the three Rustina apps.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[path = "../../../../../shared/start_screen.rs"]
+mod screen;
 
-use egui::{Align2, Color32, Ui, vec2};
+use egui::{Color32, Ui};
 use serde_json::json;
 
-use crate::{BRAND_FULL, mobile, WordApp};
+use crate::WordApp;
+use screen::{Brand, Pick};
+pub use screen::dismiss;
 
-/// Brand blue background for the splash.
-pub const BRAND_BG: Color32 = Color32::from_rgb(0x2B, 0x57, 0x9A);
+const BRAND: Brand = Brand {
+    name: crate::BRAND_FULL,
+    tagline: "Documents, on your phone",
+    letter: "W",
+    top: Color32::from_rgb(0x5A, 0x7C, 0xB0),
+    bottom: Color32::from_rgb(0x1E, 0x3D, 0x6C),
+    new: "New document",
+    new_hint: "Start with a blank page",
+};
 
-/// First-paint time (ms bits); `u64::MAX` once the splash is done.
-static SPLASH_T0: AtomicU64 = AtomicU64::new(0);
-/// The start screen goes away once the user picks a destination.
-static START_DONE: AtomicBool = AtomicBool::new(false);
-
-const SPLASH_MS: f64 = 1600.0;
-
-/// Whether the splash covers this frame (first ~1.6 s on phones, or until
-/// the first tap). Call at the very top of `ui()`: `true` means "painted,
-/// skip everything else".
-pub fn splash(ui: &mut egui::Ui) -> bool {
-    if !mobile() {
+/// Shows the splash or the start screen; `true` means it covers this frame.
+pub fn show(app: &mut WordApp, ui: &mut Ui) -> bool {
+    if !crate::mobile() || !screen::active() {
         return false;
     }
-    let now = crate::now_ms();
-    let t0bits = SPLASH_T0.load(Ordering::Relaxed);
-    if t0bits == u64::MAX {
-        return false;
-    }
-    if t0bits == 0 {
-        SPLASH_T0.store(now.max(1.0).to_bits(), Ordering::Relaxed);
-        ui.ctx().request_repaint();
+    if screen::splash(ui, &BRAND, crate::now_ms()) {
         return true;
     }
-    if now - f64::from_bits(t0bits) >= SPLASH_MS || ui.input(|i| i.pointer.any_pressed()) {
-        SPLASH_T0.store(u64::MAX, Ordering::Relaxed);
-        return false;
+    let page = |app: &mut WordApp, id: &str| drop(app.run("ui.backstage", json!({"value": true, "page": id})));
+    match screen::start(ui, &BRAND, ui.style().visuals.dark_mode, &app.ui.recent) {
+        Some(Pick::New) => drop(app.run("file.new", json!({}))),
+        Some(Pick::Open) => page(app, "open"),
+        Some(Pick::Settings) => page(app, "options"),
+        Some(Pick::Recent(path)) => drop(app.run("file.open", json!({"path": path}))),
+        None => {}
     }
-    let r = ui.max_rect();
-    ui.painter().rect_filled(r, 0.0, BRAND_BG);
-    // Everything scales off the narrow side so nothing runs off a phone screen.
-    let unit = r.width().min(r.height());
-    let mark = (unit * 0.34).clamp(96.0, 180.0);
-    let c = r.center() + vec2(0.0, -unit * 0.10);
-    brand_mark(ui.painter(), egui::Rect::from_center_size(c, vec2(mark, mark)));
-    ui.painter().text(
-        c + vec2(0.0, mark * 0.78),
-        Align2::CENTER_CENTER,
-        BRAND_FULL,
-        egui::FontId::new((unit * 0.062).clamp(18.0, 28.0), egui::FontFamily::Proportional),
-        Color32::WHITE,
-    );
-    // Centred, not right-aligned: the long credit line used to run off the left edge.
-    let foot = (unit * 0.030).clamp(10.0, 13.0);
-    ui.painter().text(
-        egui::pos2(r.center().x, r.bottom() - foot * 3.2),
-        Align2::CENTER_BOTTOM,
-        "created by sina khanzadeh",
-        egui::FontId::new(foot, egui::FontFamily::Proportional),
-        Color32::from_white_alpha(200),
-    );
-    ui.painter().text(
-        egui::pos2(r.center().x, r.bottom() - foot * 1.4),
-        Align2::CENTER_BOTTOM,
-        "Using ArtCraft \u{2014} the ArtCraft team's design system",
-        egui::FontId::new(foot * 0.86, egui::FontFamily::Proportional),
-        Color32::from_white_alpha(160),
-    );
-    ui.ctx().request_repaint();
     true
-}
-
-/// Whether the start screen replaces the main UI this frame.
-pub fn start_active() -> bool {
-    mobile() && !START_DONE.load(Ordering::Relaxed)
-}
-
-/// Leave the start screen for the main UI.
-pub fn dismiss() {
-    START_DONE.store(true, Ordering::Relaxed);
-}
-
-/// Developer credits, shared by the start screen and About.
-pub fn credits(ui: &mut egui::Ui) {
-    let t = if ui.style().visuals.dark_mode {
-        crate::theme::Tokens::dark()
-    } else {
-        crate::theme::Tokens::light()
-    };
-    ui.label(egui::RichText::new("Developer: Sina Khanzadeh").strong().color(t.text));
-    ui.label(egui::RichText::new("Discord · Telegram · Instagram: @programmer_1998").small().color(t.text_dim));
-    ui.label(egui::RichText::new("GitHub: @programmer-1998").small().color(t.text_dim));
-    ui.label(egui::RichText::new("Email: khanzadeh.1377@gmail.com").small().color(t.text_dim));
-    ui.hyperlink_to("sina-khanzadeh.ir", "https://sina-khanzadeh.ir");
-}
-
-/// Full-screen launch menu: new document, import, settings, recents, credits.
-pub fn show_start(app: &mut WordApp, ui: &mut Ui) {
-    let t = if ui.style().visuals.dark_mode {
-        crate::theme::Tokens::dark()
-    } else {
-        crate::theme::Tokens::light()
-    };
-    // Drawn straight into the given Ui: a CentralPanel nested in a child Ui renders nothing.
-    ui.painter().rect_filled(ui.max_rect(), 0.0, t.canvas);
-    {
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.add_space(48.0);
-            ui.vertical_centered(|ui| {
-                ui.label(egui::RichText::new(BRAND_FULL).font(crate::theme::semibold(26.0)).color(t.text));
-                ui.add_space(4.0);
-                ui.label(egui::RichText::new("Documents, rebuilt in Rust").font(crate::theme::regular(14.0)).color(t.text_dim));
-            });
-            ui.add_space(28.0);
-            let w = (ui.available_width() - 64.0).clamp(220.0, 420.0);
-            ui.vertical_centered(|ui| {
-                if ui.add(egui::Button::new("  New document  ").min_size(vec2(w, 56.0))).clicked() {
-                    let _ = app.run("file.new", json!({}));
-                    dismiss();
-                }
-                ui.add_space(10.0);
-                if ui.add(egui::Button::new("  Import / Open…  ").min_size(vec2(w, 56.0))).clicked() {
-                    app.ui.backstage = true;
-                    app.ui.backstage_page = "open".into();
-                    dismiss();
-                }
-                ui.add_space(10.0);
-                if ui.add(egui::Button::new("  Settings  ").min_size(vec2(w, 56.0))).clicked() {
-                    app.ui.backstage = true;
-                    app.ui.backstage_page = "options".into();
-                    dismiss();
-                }
-            });
-            let recent: Vec<String> = app.ui.recent.iter().take(5).cloned().collect();
-            if !recent.is_empty() {
-                ui.add_space(24.0);
-                ui.vertical_centered(|ui| {
-                    ui.label(egui::RichText::new("Recent").strong().color(t.text));
-                });
-                ui.add_space(6.0);
-                for path in recent {
-                    let short = path.rsplit('/').next().unwrap_or(&path).to_string();
-                    if ui.add(egui::Button::new(short).min_size(vec2(w, 48.0))).clicked() {
-                        let _ = app.run("file.open", json!({"path": path}));
-                        dismiss();
-                    }
-                    ui.add_space(4.0);
-                }
-            }
-            ui.add_space(32.0);
-            ui.vertical_centered(|ui| {
-                credits(ui);
-            });
-            ui.add_space(24.0);
-        });
-    }
-}
-
-/// The Rustina Write mark: a page with text lines and a pen. Ours, drawn in code — shared by the
-/// launch splash, the launcher icon and About.
-/// The Rustina Write mark: the app's colour square with its initial, exactly like the launcher
-/// icon. Ours, drawn in code (shared by the launch splash and About).
-/// The Rustina Write mark: the app's colour square with its initial, exactly like the launcher
-/// icon. Ours, drawn in code (shared by the launch splash and About).
-fn brand_mark(p: &egui::Painter, r: egui::Rect) {
-    let tinted = Color32::from_rgb(0x4D, 0x72, 0xAA);
-    let letter = Color32::from_rgb(0xFF, 0xFF, 0xFF);
-    p.rect_filled(r, egui::CornerRadius::ZERO, tinted);
-    p.text(
-        r.center(),
-        Align2::CENTER_CENTER,
-        "W",
-        egui::FontId::new(r.width() * 0.62, egui::FontFamily::Proportional),
-        letter,
-    );
 }

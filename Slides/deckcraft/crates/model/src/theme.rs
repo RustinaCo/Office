@@ -187,10 +187,29 @@ pub fn builtin_themes() -> Vec<Theme> {
             major: FontSet { latin: major.into(), ..Default::default() },
             minor: FontSet { latin: minor.into(), ..Default::default() },
         },
-        format: default_format(),
+        format: match crate::theme_art::background(name) {
+            Some(fill) => {
+                let mut format = default_format();
+                format.bg_fills[0] = fill;
+                format
+            }
+            None => default_format(),
+        },
         raw_extra: None,
     };
-    vec![
+    // The illustrated ones ([`crate::theme_art`]) follow the default.
+    let illustrated = [
+        ("Prism", ["1F2A1F", "FFFFFF", "2F4A33", "EEF4EC", "3F8F3A", "7DBE4C", "1F7A6B", "E0A526", "C4572E", "5B7FA8", "2B6E9E", "7A5BA6"], "Montserrat", "Open Sans"),
+        ("Boardroom", ["1D2733", "FFFFFF", "24405C", "EDF1F5", "1F4E79", "C9973B", "4F81A6", "7A8B99", "A64B3C", "5F8A5B", "1F6FA8", "7A5BA6"], "Merriweather", "Open Sans"),
+        ("Midnight Aurora", ["FFFFFF", "0E1230", "E6E9FF", "241A4F", "8C6BFF", "21D0B2", "FF6FA8", "FFC857", "4DA8FF", "B6F25C", "8FB8FF", "D3A6FF"], "Poppins", "Nunito Sans"),
+        ("Crimson Stage", ["FFFFFF", "1C1C1E", "F3EDEA", "2E2A2B", "E0452F", "F28C38", "F2C14E", "9FB4C7", "7FB069", "C98BB9", "FF9C8A", "D9B3E6"], "Montserrat", "Lato"),
+        ("Blueprint", ["FFFFFF", "0B2A4A", "DCEBFA", "123E6B", "6FB7F2", "FFD166", "7BDFB2", "F79D84", "B8A1F2", "A7C4DC", "9AD1FF", "D6C2FF"], "Roboto", "Roboto"),
+        ("Botanica", ["23301F", "FFFDF7", "3C5233", "F1EFE2", "6B8E4E", "A9BF6E", "C98A5B", "D9B44A", "8C5B6E", "5E8C8A", "3F6F8F", "8C5B6E"], "Playfair Display", "Lato"),
+        ("Citrus Pop", ["2B2321", "FFFFFF", "5A3A2A", "FFF4E3", "FF7A1A", "FFC21A", "E8436B", "3BB58F", "3E8FD0", "8E6BD8", "C2560A", "8E4FC0"], "Poppins", "Nunito Sans"),
+        ("Gallery Wall", ["2A2A2A", "FFFFFF", "4A4036", "EDE8E1", "6E4F3A", "B8543C", "5E7A83", "C6A15B", "7F8F5A", "8B6F8E", "2F6F8F", "8B6F8E"], "Playfair Display", "Open Sans"),
+    ]
+    .map(|(name, colors, major, minor)| t(name, scheme(name, colors), major, minor));
+    let mut themes = vec![
         t(
             "DeckCraft",
             scheme(
@@ -254,7 +273,9 @@ pub fn builtin_themes() -> Vec<Theme> {
             "Roboto",
             "Roboto",
         ),
-    ]
+    ];
+    themes.splice(1..1, illustrated);
+    themes
 }
 
 /// Named colour schemes for Design ▸ Variants ▸ Colors.
