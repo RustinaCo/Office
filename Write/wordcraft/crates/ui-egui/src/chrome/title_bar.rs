@@ -321,7 +321,8 @@ fn trailing(app: &mut WordApp, ui: &mut Ui, step: usize) -> Option<egui::Rect> {
         .show(ui);
     rects.push(theme_btn.response.rect);
     // A phone gives the account's room to the document's name; the name is set in File › Options.
-    if crate::is_mobile_narrow(ui) {
+    if crate::phone_ribbon::on_phone() {
+        rects.push(crate::phone_ribbon::toggle_button(ui, &crate::ribbon::phone_look(app)).rect);
         return super::union(rects);
     }
     let initials: String = app.session.user_initials().chars().take(2).collect();
@@ -339,8 +340,10 @@ fn trailing(app: &mut WordApp, ui: &mut Ui, step: usize) -> Option<egui::Rect> {
 
 /// Vertical scrollable title rail in phone Landscape: Home/File, Save, Dark Mode, AutoSave, Undo/Redo, Comments, Share, Search, Options.
 pub(crate) fn show_rail(ui: &mut Ui, _cx: &mut craft::ui::contract::BodyCx<'_>, app: &mut WordApp) {
-    let dark = app.ui_is_dark();
-    let _ = dark;
+    ui.vertical_centered(|ui| {
+        ui.add_space(4.0);
+        crate::phone_ribbon::toggle_button(ui, &crate::ribbon::phone_look(app));
+    });
     egui::ScrollArea::vertical()
         .id_salt("write_title_rail_scroll")
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)

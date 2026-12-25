@@ -199,16 +199,28 @@ pub fn builtin_themes() -> Vec<Theme> {
     };
     // The illustrated ones ([`crate::theme_art`]) follow the default.
     let illustrated = [
-        ("Prism", ["1F2A1F", "FFFFFF", "2F4A33", "EEF4EC", "3F8F3A", "7DBE4C", "1F7A6B", "E0A526", "C4572E", "5B7FA8", "2B6E9E", "7A5BA6"], "Montserrat", "Open Sans"),
-        ("Boardroom", ["1D2733", "FFFFFF", "24405C", "EDF1F5", "1F4E79", "C9973B", "4F81A6", "7A8B99", "A64B3C", "5F8A5B", "1F6FA8", "7A5BA6"], "Merriweather", "Open Sans"),
-        ("Midnight Aurora", ["FFFFFF", "0E1230", "E6E9FF", "241A4F", "8C6BFF", "21D0B2", "FF6FA8", "FFC857", "4DA8FF", "B6F25C", "8FB8FF", "D3A6FF"], "Poppins", "Nunito Sans"),
-        ("Crimson Stage", ["FFFFFF", "1C1C1E", "F3EDEA", "2E2A2B", "E0452F", "F28C38", "F2C14E", "9FB4C7", "7FB069", "C98BB9", "FF9C8A", "D9B3E6"], "Montserrat", "Lato"),
-        ("Blueprint", ["FFFFFF", "0B2A4A", "DCEBFA", "123E6B", "6FB7F2", "FFD166", "7BDFB2", "F79D84", "B8A1F2", "A7C4DC", "9AD1FF", "D6C2FF"], "Roboto", "Roboto"),
-        ("Botanica", ["23301F", "FFFDF7", "3C5233", "F1EFE2", "6B8E4E", "A9BF6E", "C98A5B", "D9B44A", "8C5B6E", "5E8C8A", "3F6F8F", "8C5B6E"], "Playfair Display", "Lato"),
-        ("Citrus Pop", ["2B2321", "FFFFFF", "5A3A2A", "FFF4E3", "FF7A1A", "FFC21A", "E8436B", "3BB58F", "3E8FD0", "8E6BD8", "C2560A", "8E4FC0"], "Poppins", "Nunito Sans"),
-        ("Gallery Wall", ["2A2A2A", "FFFFFF", "4A4036", "EDE8E1", "6E4F3A", "B8543C", "5E7A83", "C6A15B", "7F8F5A", "8B6F8E", "2F6F8F", "8B6F8E"], "Playfair Display", "Open Sans"),
+        ("Midnight Aurora", ["FFFFFF", "0E1230", "E6E9FF", "2A1D5C", "7B5CFF", "21D0B2", "FF5FA2", "FFC857", "3D9BFF", "B6F25C", "8FB8FF", "D3A6FF"], "Poppins", "Nunito Sans"),
+        ("Sunset Ridge", ["2B1330", "FFFFFF", "4A1942", "FFF1E6", "E8436B", "FF8A3D", "6A2C8F", "FFC93C", "C2417A", "3B1650", "B23A7A", "6A2C8F"], "Montserrat", "Lato"),
+        ("Prism", ["1F2A1F", "FFFFFF", "2F4A33", "EEF4EC", "2F8F4E", "8CCB3F", "0F6E6E", "F2B632", "E2603A", "1E9FB0", "2B6E9E", "7A5BA6"], "Montserrat", "Open Sans"),
+        ("Bauhaus Blocks", ["1C1C1C", "FFFDF6", "33302B", "F3ECDD", "D62F2F", "F2B705", "1F5FA8", "1C1C1C", "EFE3C8", "E8743B", "1F5FA8", "8E3B8E"], "Poppins", "Roboto"),
+        ("Ocean Layers", ["0B2545", "FFFFFF", "13315C", "E8F4F8", "0B3C6F", "1C7FB6", "2FB5C7", "FFD166", "7FD6D9", "B9ECE8", "0E6BA8", "5A6FB0"], "Montserrat", "Open Sans"),
+        ("Persian Tile", ["12343B", "FFFFFF", "1D4E57", "EAF6F4", "0E8C8C", "E3B23C", "7FD1C7", "C8553D", "0B3C5D", "14506B", "0B6E8A", "8C5B6E"], "Poppins", "Open Sans"),
+        ("Crimson Stage", ["FFFFFF", "1C1C1E", "F3EDEA", "3A2224", "C8321F", "F2762E", "F7B733", "9FB4C7", "7FB069", "C98BB9", "FF9C8A", "D9B3E6"], "Montserrat", "Lato"),
+        ("Neon Hive", ["FFFFFF", "0B0F1A", "DDE6FF", "1A1440", "00E5C3", "FF3D8B", "7A5CFF", "FFD23F", "2FA8FF", "9BFF5C", "6FD6FF", "D3A6FF"], "Roboto", "Roboto"),
+        ("Boardroom", ["1D2733", "FFFFFF", "24405C", "EDF1F5", "1F4E79", "C9973B", "4F81A6", "E3C27A", "122B45", "5F8A5B", "1F6FA8", "7A5BA6"], "Merriweather", "Open Sans"),
+        ("Confetti", ["2B2A4C", "FFFFFF", "3F3D6B", "FFF6E5", "FF5D5D", "FFB400", "22B573", "2D9CDB", "9B51E0", "FF7AC6", "2D6FB8", "9B51E0"], "Poppins", "Nunito Sans"),
+        ("Botanica", ["23301F", "FFFDF7", "3C5233", "F1EFE2", "5F8A45", "A9BF6E", "D98A5B", "E0B84C", "B5607A", "5E8C8A", "3F6F8F", "8C5B6E"], "Playfair Display", "Lato"),
+        ("Citrus Pop", ["2B2321", "FFFFFF", "5A3A2A", "FFF4E3", "FF7A1A", "FFC21A", "E8436B", "5DBB46", "3E8FD0", "8E6BD8", "C2560A", "8E4FC0"], "Poppins", "Nunito Sans"),
+        ("Blueprint", ["FFFFFF", "0B2A4A", "DCEBFA", "134A80", "6FB7F2", "FFD166", "7BDFB2", "F79D84", "B8A1F2", "A7C4DC", "9AD1FF", "D6C2FF"], "Roboto", "Roboto"),
+        ("Gallery Wall", ["2A2A2A", "FFFFFF", "4A4036", "EDE8E1", "7A4B34", "D9A441", "5E7A83", "C68A4E", "3B2419", "8B6F8E", "2F6F8F", "8B6F8E"], "Playfair Display", "Open Sans"),
     ]
-    .map(|(name, colors, major, minor)| t(name, scheme(name, colors), major, minor));
+    .map(|(name, colors, major, minor)| {
+        let mut theme = t(name, scheme(name, colors), major, minor);
+        // Persian and Arabic text in the faces the phone apps ship.
+        theme.fonts.major.cs = "Vazirmatn".into();
+        theme.fonts.minor.cs = "Vazirmatn".into();
+        theme
+    });
     let mut themes = vec![
         t(
             "DeckCraft",

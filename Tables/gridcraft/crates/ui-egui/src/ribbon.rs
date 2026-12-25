@@ -46,17 +46,16 @@ use view::view;
 pub const TABS: &[&str] = &["Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View", "Automate"];
 const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
 
-fn set_shut(app: &mut SheetApp, tight: bool, shut: bool) {
-    if crate::shut_ribbon(tight, shut) {
-        app.ui.ribbon_collapsed = shut;
-    }
+/// The app's colours for the ribbon's phone parts.
+pub(super) fn phone_look(t: &Tokens) -> crate::phone_ribbon::Look {
+    crate::phone_ribbon::Look { text: t.text, dim: t.text_dim, accent: t.accent }
 }
 
 /// Draws the ribbon tabs and the active tab's horizontally scrollable card, resetting an unavailable contextual tab to Home.
 pub fn show(app: &mut SheetApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    let tight = crate::tight_height(ui);
-    let collapsed = crate::ribbon_shut(tight, app.ui.ribbon_collapsed);
+    let phone = crate::phone_ribbon::on_phone();
+    let collapsed = if phone { crate::phone_ribbon::is_shut(ui) } else { app.ui.ribbon_collapsed };
     let h = if collapsed { 34.0 } else { 34.0 + 92.0 };
     // A contextual tab exists only while its object is selected (Excel hides Table Design once the
     // cell leaves the table); a remembered one that is gone would draw an empty ribbon.
@@ -69,6 +68,9 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
         .show(ui, |ui| {
             // Tabs row (horizontally scrollable on narrow screens, with collapse toggle pinned on the right).
             let tabs_rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 32.0));
+            if phone {
+                phone_tabs(app, ui, &t);
+            } else {
             ui.scope_builder(egui::UiBuilder::new().max_rect(tabs_rect), |ui| {
                 ui.horizontal(|ui| {
                     let scroll_w = (ui.available_width() - 30.0).max(1.0);
@@ -109,14 +111,14 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                                     }
                                     if resp.clicked() {
                                         if active && !collapsed {
-                                            set_shut(app, tight, true);
+                                            app.ui.ribbon_collapsed = true;
                                         } else {
                                             app.ui.ribbon_tab = tab.to_string();
-                                            set_shut(app, tight, false);
+                                            app.ui.ribbon_collapsed = false;
                                         }
                                     }
                                     if resp.double_clicked() {
-                                        set_shut(app, tight, !collapsed);
+                                        app.ui.ribbon_collapsed = !collapsed;
                                     }
                                     if app.keytips.prefix() == Some("")
                                         && let Some(sequence) = keytip_table::tab_sequence(tab)
@@ -137,10 +139,11 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                     ui.painter().line_segment([pos2(c_mid.x - 4.0, c_mid.y - dy), pos2(c_mid.x, c_mid.y + dy)], st);
                     ui.painter().line_segment([pos2(c_mid.x, c_mid.y + dy), pos2(c_mid.x + 4.0, c_mid.y - dy)], st);
                     if cresp.on_hover_text(app.ui.language.tr(tip)).clicked() {
-                        set_shut(app, tight, !collapsed);
+                        app.ui.ribbon_collapsed = !collapsed;
                     }
                 });
             });
+            }
             if collapsed {
                 return;
             }
@@ -189,9 +192,25 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                         }
                     });
                 });
+                crate::phone_ribbon::set_row(phone.then_some(scroll.inner_rect));
                 scroll_arrows(ui, &t, tab.as_str(), scroll);
             });
         });
+}
+
+/// Every tab on one row the finger slides, File first.
+fn phone_tabs(app: &mut SheetApp, ui: &mut Ui, t: &Tokens) {
+    let ctx_tabs = contextual_tabs(app);
+    let file = app.chrome.file_tab.then_some("File");
+    let names: Vec<&str> = file.into_iter().chain(TABS.iter().copied()).chain(ctx_tabs.iter().copied()).collect();
+    let labels: Vec<(String, bool)> =
+        names.iter().map(|name| (app.ui.language.tr_tab(name).to_string(), *name == "File" || ctx_tabs.contains(name))).collect();
+    let at = names.iter().position(|name| *name == app.ui.ribbon_tab).unwrap_or(0);
+    match crate::phone_ribbon::tabs(ui, &phone_look(t), &labels, at).map(|k| names[k]) {
+        Some("File") => app.open_backstage(crate::backstage::Page::Home),
+        Some(tab) => app.ui.ribbon_tab = tab.to_string(),
+        None => {}
+    }
 }
 
 /// How much of the active tab's groups the ribbon card shows, recorded each frame for the scroll

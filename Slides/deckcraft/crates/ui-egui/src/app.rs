@@ -507,7 +507,7 @@ impl SlideApp {
             .title_bar_if(!landscape, |_| None, |ui, cx, app| ribbon::title_bar(app, ui, cx))
             .start(Slot::new("titleRail").visible(landscape), |_| None, |ui, _, app| ribbon::title_rail(app, ui))
             .top(Slot::new("ribbon").label("Ribbon").visible(editor).size(SlotSize::Content), |_| None, |ui, _, app| ribbon::show(app, ui))
-            .status(editor && !landscape, |_| None, |ui, _, app| status::status_bar(app, ui))
+            .status(editor && !landscape && !crate::is_ime_up(), |_| None, |ui, _, app| status::status_bar(app, ui))
             .end(Slot::new("statusRail").visible(editor && landscape), |_| None, |ui, _, app| status::status_rail(app, ui))
             .page(
                 show_page || self.backstage.is_some(),

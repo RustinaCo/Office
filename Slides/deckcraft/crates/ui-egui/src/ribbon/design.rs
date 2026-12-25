@@ -268,46 +268,105 @@ fn color_scheme_sample(key: u64, scheme: &ColorScheme) -> FacePaint {
 }
 
 /// Paints the document colours of a theme, with the interface's border role.
-/// The theme's master art over the tile `r`: each piece's outline, cut at the tile's edges.
-fn theme_art_shapes(r: Rect, th: &deckcraft_model::Theme) -> Vec<egui::Shape> {
-    let corner = |x: f64, y: f64| pos2(r.min.x + r.width() * x as f32, r.min.y + r.height() * y as f32);
-    deckcraft_model::theme_art::pieces(&th.name)
-        .iter()
-        .map(|piece| {
-            let [x, y, w, h] = piece.at;
-            let color = theme::to_color32(th.colors.get(piece.slot)).gamma_multiply(piece.alpha as f32 / 100.0);
-            let mut points = match piece.geom {
-                "rtTriangle" => vec![corner(x, y), corner(x + w, y + h), corner(x, y + h)],
-                "ellipse" | "teardrop" => (0..40)
-                    .map(|k| {
-                        let (sin, cos) = (f64::from(k) * std::f64::consts::TAU / 40.0).sin_cos();
-                        corner(x + w * (0.5 + 0.5 * cos), y + h * (0.5 + 0.5 * sin))
-                    })
-                    .collect(),
-                "frame" => return egui::Shape::rect_stroke(Rect::from_min_max(corner(x, y), corner(x + w, y + h)), 0.0, egui::Stroke::new(1.5, color), egui::StrokeKind::Inside),
-                _ => vec![corner(x, y), corner(x + w, y), corner(x + w, y + h), corner(x, y + h)],
-            };
-            for point in &mut points {
-                *point = r.clamp(*point);
+/// The gradient and shapes of a theme's title slide over the tile `r`, cut at its edges.
+fn scene_shapes(r: Rect, scene: &deckcraft_model::theme_art::Scene, color: impl Fn(deckcraft_color::SchemeSlot) -> egui::Color32) -> Vec<egui::Shape> {
+    let mut shapes = Vec::new();
+    if let Some(last) = scene.sky.len().checked_sub(1).filter(|last| *last > 0) {
+        // A fan of quads across the gradient's direction would need clipping; corner colours do at this size.
+        let (sin, cos) = scene.angle.to_radians().sin_cos();
+        let shade = |x: f64, y: f64| {
+            let at = ((x * cos + y * sin) / (cos.abs() + sin.abs())).clamp(0.0, 1.0) * last as f64;
+            let k = (at as usize).min(last - 1);
+            color(scene.sky[k]).lerp_to_gamma(color(scene.sky[k + 1]), (at - k as f64) as f32)
+        };
+        let mut mesh = egui::Mesh::default();
+        let n = 6u32;
+        for k in 0..=n {
+            for j in 0..=n {
+                let (x, y) = (f64::from(j) / f64::from(n), f64::from(k) / f64::from(n));
+                mesh.colored_vertex(pos2(r.min.x + r.width() * x as f32, r.min.y + r.height() * y as f32), shade(x, y));
+                if k < n && j < n {
+                    let at = k * (n + 1) + j;
+                    mesh.add_triangle(at, at + 1, at + n + 1);
+                    mesh.add_triangle(at + 1, at + n + 1, at + n + 2);
+                }
             }
-            egui::Shape::convex_polygon(points, color, egui::Stroke::NONE)
-        })
-        .collect()
+        }
+        shapes.push(egui::Shape::mesh(mesh));
+    }
+    for piece in &scene.pieces {
+        let [x, y, w, h] = piece.at;
+        let size = vec2(r.width() * w as f32, r.height() * h as f32);
+        let center = pos2(r.min.x + r.width() * (x + w / 2.0) as f32, r.min.y + r.height() * (y + h / 2.0) as f32);
+        let fill = color(piece.slot).gamma_multiply(piece.alpha as f32 / 100.0);
+        let round = |n: u32, inner: f32| -> Vec<[f32; 2]> {
+            (0..n)
+                .map(|k| {
+                    let (sin, cos) = (k as f32 * std::f32::consts::TAU / n as f32).sin_cos();
+                    let d = if k % 2 == 1 { inner } else { 0.5 };
+                    [cos * d, sin * d]
+                })
+                .collect()
+        };
+        // Unit outlines about the centre; a star is two squares, so every outline stays convex.
+        let outlines: Vec<Vec<[f32; 2]>> = match piece.geom {
+            "rtTriangle" => vec![vec![[-0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]],
+            "triangle" => vec![vec![[0.0, -0.5], [0.5, 0.5], [-0.5, 0.5]]],
+            "diamond" => vec![round(4, 0.5)],
+            "parallelogram" => vec![vec![[-0.25, -0.5], [0.5, -0.5], [0.25, 0.5], [-0.5, 0.5]]],
+            "hexagon" => vec![vec![[-0.25, -0.5], [0.25, -0.5], [0.5, 0.0], [0.25, 0.5], [-0.25, 0.5], [-0.5, 0.0]]],
+            "star8" | "star5" | "star4" => vec![round(4, 0.5), vec![[-0.35, -0.35], [0.35, -0.35], [0.35, 0.35], [-0.35, 0.35]]],
+            "ellipse" | "teardrop" | "donut" | "pie" | "heart" => vec![round(32, 0.5)],
+            "wave" => (0..16)
+                .map(|k| {
+                    let top = |k: i32| -0.38 + 0.12 * (k as f32 / 16.0 * std::f32::consts::TAU).sin();
+                    let (a, b) = (k as f32 / 16.0 - 0.5, (k + 1) as f32 / 16.0 - 0.5);
+                    vec![[a, top(k)], [b, top(k + 1)], [b, top(k + 1) + 0.76], [a, top(k) + 0.76]]
+                })
+                .collect(),
+            _ => vec![vec![[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]],
+        };
+        let (sin, cos) = (piece.rot as f32).to_radians().sin_cos();
+        for outline in outlines {
+            let points = outline
+                .into_iter()
+                .map(|[px, py]| {
+                    let (px, py) = (px * size.x, py * size.y);
+                    r.clamp(center + vec2(px * cos - py * sin, px * sin + py * cos))
+                })
+                .collect();
+            shapes.push(egui::Shape::convex_polygon(points, fill, egui::Stroke::NONE));
+        }
+    }
+    shapes
 }
 
+/// A theme's gallery tile: its title slide in miniature, or its paper, with sample text and accents.
 pub fn paint_theme_tile(cx: &ContentPainterCx<'_>, r: Rect, th: &deckcraft_model::Theme) {
-    let bg = DataColor::new(theme::to_color32(th.colors.get(deckcraft_color::SchemeSlot::Lt1)));
-    let fg = DataColor::new(theme::to_color32(th.colors.get(deckcraft_color::SchemeSlot::Dk1)));
-    cx.with_draw(|draw| draw.data_fill(&PaintShape::Rect(r, CornerRadius::same(2)), bg));
-    cx.data_shapes(theme_art_shapes(r, th));
+    use deckcraft_color::SchemeSlot::{Dk1, Lt1};
+    let scene = deckcraft_model::theme_art::title_scene(&th.name);
+    let swap = scene.as_ref().is_some_and(|scene| scene.light_text);
+    let slot = |slot| match slot {
+        Dk1 if swap => Lt1,
+        Lt1 if swap => Dk1,
+        other => other,
+    };
+    let color = |s| theme::to_color32(th.colors.get(slot(s)));
+    cx.with_draw(|draw| draw.data_fill(&PaintShape::Rect(r, CornerRadius::ZERO), DataColor::new(color(Lt1))));
+    if let Some(scene) = &scene {
+        cx.data_shapes(scene_shapes(r, scene, color));
+    }
     cx.with_draw(|draw| {
         let outline = PaintShape::Rect(r, CornerRadius::same(2));
-        let runs = [DocRun::new("Aa", FontRef::proportional(), r.height() * 0.38, fg)];
-        draw.doc(Rect::from_min_max(r.min + vec2(8.0, r.height() * 0.23), r.max), &DocText::new(&runs));
-        let width = (r.width() - 16.0) / 6.0;
-        for (k, color) in th.colors.colors.iter().skip(4).take(6).enumerate() {
-            let bar = Rect::from_min_size(pos2(r.min.x + 8.0 + k as f32 * width, r.max.y - 11.0), vec2(width - 1.5, 5.0));
-            draw.data_fill(&PaintShape::Rect(bar, CornerRadius::ZERO), DataColor::new(theme::to_color32(*color)));
+        let left = if scene.is_some() { r.width() * 0.36 } else { 8.0 };
+        let runs = [DocRun::new("Aa", FontRef::proportional(), r.height() * 0.38, DataColor::new(color(Dk1)))];
+        draw.doc(Rect::from_min_max(r.min + vec2(left, r.height() * 0.23), r.max), &DocText::new(&runs));
+        if scene.is_none() {
+            let width = (r.width() - 16.0) / 6.0;
+            for (k, color) in th.colors.colors.iter().skip(4).take(6).enumerate() {
+                let bar = Rect::from_min_size(pos2(r.min.x + 8.0 + k as f32 * width, r.max.y - 11.0), vec2(width - 1.5, 5.0));
+                draw.data_fill(&PaintShape::Rect(bar, CornerRadius::ZERO), DataColor::new(theme::to_color32(*color)));
+            }
         }
         draw.stroke(&outline, craft::ui::primitives::StrokeWidth::Thin, draw.role(|c| c.line.border));
     });

@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::{SlideApp, backstage::Page};
 use screen::{Brand, Pick};
-pub use screen::dismiss;
+pub use screen::{active, dismiss};
 
 const BRAND: Brand = Brand {
     name: crate::BRAND_FULL,

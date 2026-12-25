@@ -186,6 +186,12 @@ fn qat_menu(ui: &mut Ui, request: &RibbonMenuRequest, _cx: &mut BodyCx<'_>, item
     }
 }
 
+/// The app's colours for the ribbon's phone parts.
+pub(crate) fn phone_look(app: &SlideApp) -> crate::phone_ribbon::Look {
+    let t = if app.ui.brightness == crate::state::Brightness::Dark { crate::theme::Tokens::dark() } else { crate::theme::Tokens::light() };
+    crate::phone_ribbon::Look { text: t.text, dim: t.text_dim, accent: t.accent }
+}
+
 /// Tab row and the ribbon card.
 pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     let current = current_key(app);
@@ -195,15 +201,23 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
         app.ui.tab = id.into();
     }
     let tabs = tabs(app);
-    let tight = crate::tight_height(ui);
-    let shut = crate::ribbon_shut(tight, app.ui.ribbon_collapsed);
-    let mut collapsed = shut;
+    let phone = crate::phone_ribbon::on_phone();
+    let mut tapped = None;
+    if phone {
+        let entries = tab_entries(app);
+        let labels: Vec<(String, bool)> =
+            entries.iter().map(|entry| (tl!(entry.label).to_string(), entry.contextual || entry.key == TabKey::File)).collect();
+        let at = entries.iter().position(|entry| entry.key == current).unwrap_or(0);
+        tapped = crate::phone_ribbon::tabs(ui, &phone_look(app), &labels, at).map(|k| entries[k].key);
+    }
+    let mut collapsed = if phone { crate::phone_ribbon::is_shut(ui) } else { app.ui.ribbon_collapsed };
     let qat_items = app.ui.qat.clone();
     let mut pick = None;
     let mut menu = |ui: &mut Ui, request: &RibbonMenuRequest, cx: &mut BodyCx<'_>| qat_menu(ui, request, cx, &qat_items, &mut pick);
-    let output = Ribbon::new("Ribbon", &tabs, Bind::given(current))
+    let top = ui.cursor().top();
+    let output = Ribbon::new("Ribbon", if phone { &[] } else { &tabs }, Bind::given(current))
         .id(ribbon_id())
-        .look(RibbonLook::new(30, 17).tabs(3).row(22).arrow(10).one_line(8).body(RibbonBody::Card).untitled().fit(RibbonFit::Reduce))
+        .look(RibbonLook::new(30, 17).tabs(3).row(22).arrow(10).one_line(8).body(RibbonBody::Card).untitled().fit(if phone { RibbonFit::Scroll } else { RibbonFit::Reduce }))
         .minimised(Bind::bound(&mut collapsed))
         .context_menu(&mut menu)
         .show(ui, |row, key| match key {
@@ -229,7 +243,10 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             TabKey::Tab("Notes Master") => notes_master(app, row),
             TabKey::File | TabKey::Tab(_) => {}
         });
-    if collapsed != shut && crate::shut_ribbon(tight, collapsed) {
+    if phone && !collapsed {
+        crate::phone_ribbon::set_row(Some(egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.min_rect().bottom())));
+    }
+    if !phone {
         app.ui.ribbon_collapsed = collapsed;
     }
     if let Some(pick) = pick {
@@ -242,7 +259,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
         }
     }
     // A click on a tab comes back as the shown tab; `picked` is the overflow menu's choice.
-    if let Some(key) = output.picked.or(output.shown) {
+    if let Some(key) = tapped.or(output.picked).or(output.shown) {
         match key {
             TabKey::File => app.open_backstage(crate::backstage::Page::Home),
             TabKey::Tab(id) => app.ui.tab = id.into(),

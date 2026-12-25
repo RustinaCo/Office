@@ -25,6 +25,39 @@ pub fn events(sent: &mut String, now: &str, deletes: u32) -> Vec<Event> {
     out
 }
 
+/// Decides when a focused text shows the keyboard: when a tap brought the user to it. A text the
+/// app focuses on its own does not, and what the user last chose for a text, open or closed, holds
+/// when the focus leaves it for a button and comes back.
+pub struct Gate {
+    owner: Option<egui::Id>,
+    shut: bool,
+    tapped: f64,
+}
+
+impl Gate {
+    pub const fn new() -> Self {
+        Gate { owner: None, shut: false, tapped: f64::NEG_INFINITY }
+    }
+
+    /// `field` is the focused text and its place, `tap` this pass's tap, `closed` that the user has
+    /// just closed the keyboard.
+    pub fn wants(&mut self, field: Option<(egui::Id, egui::Rect)>, tap: Option<egui::Pos2>, closed: bool, now: f64) -> bool {
+        if tap.is_some() {
+            self.tapped = now;
+        }
+        let Some((owner, place)) = field else { return false };
+        if self.owner.replace(owner) != Some(owner) {
+            self.shut = now - self.tapped > 0.6;
+        }
+        if closed {
+            self.shut = true;
+        } else if tap.is_some_and(|tap| place.contains(tap)) {
+            self.shut = false;
+        }
+        !self.shut
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,5 +71,21 @@ mod tests {
         assert_eq!(events(&mut sent, "سل", 0), vec![press(Key::Backspace); 3]);
         assert_eq!(events(&mut sent, "سل", 0), []);
         assert_eq!(events(&mut String::new(), "", 2), vec![press(Key::Backspace); 2]);
+    }
+
+    #[test]
+    fn the_keyboard_follows_taps_not_focus() {
+        let place = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(9.0, 9.0));
+        let (page, dialog) = (Some((egui::Id::NULL, place)), Some((egui::Id::NULL.with(1), place)));
+        let (on, off) = (Some(egui::pos2(5.0, 5.0)), Some(egui::pos2(50.0, 5.0)));
+        let mut gate = Gate::new();
+        assert!(!gate.wants(page, None, false, 1.0), "focused by the app");
+        assert!(!gate.wants(None, off, false, 1.5) && !gate.wants(page, None, false, 1.6), "a button took the focus and gave it back");
+        assert!(gate.wants(page, on, false, 2.0));
+        assert!(!gate.wants(None, off, false, 2.5) && gate.wants(page, None, false, 2.6), "still open after a button");
+        assert!(!gate.wants(page, None, true, 3.0) && !gate.wants(page, off, false, 9.0), "closed by the user");
+        assert!(gate.wants(page, on, false, 11.0));
+        assert!(!gate.wants(None, off, false, 12.0));
+        assert!(gate.wants(dialog, None, false, 12.1), "a tap opened a dialog that focuses its field");
     }
 }

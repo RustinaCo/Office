@@ -31,6 +31,8 @@ mod fonts;
 #[path = "../../../shared/ime_text.rs"]
 mod ime_text;
 mod insets;
+#[path = "../../../shared/touch_scroll.rs"]
+mod touch_scroll;
 
 /// The phone's touch interface size: 135 % of display scale so touch controls match the sibling apps.
 #[cfg(target_os = "android")]
@@ -445,6 +447,9 @@ pub struct WordAndroidApp {
     files_state: Arc<Mutex<AndroidFilesState>>,
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     intake_sender: IntakeSender,
+    /// This pass began on the start screen.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    on_start: std::cell::Cell<bool>,
 }
 
 impl WordAndroidApp {
@@ -565,6 +570,7 @@ impl WordAndroidApp {
             settings,
             files_state,
             intake_sender: sender,
+            on_start: Default::default(),
         }
     }
 }
@@ -613,6 +619,11 @@ impl eframe::App for WordAndroidApp {
         #[cfg(target_os = "android")]
         {
             drain_ime_queue(raw);
+            // The ribbon keeps its last place while a full-screen page covers it.
+            let row = wordcraft_ui_egui::phone_ribbon::row().filter(|_| !self.app.ui.backstage);
+            if touch_scroll::feed(raw, row) {
+                ctx.request_repaint();
+            }
             inject_double_click(raw);
         }
         #[cfg(not(target_os = "android"))]
@@ -621,6 +632,8 @@ impl eframe::App for WordAndroidApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // The tap that leaves the start screen is not one on the text behind it.
+        self.on_start.set(wordcraft_ui_egui::start::active());
         self.apply_mobile_chrome(&ctx, ui);
         // `egui::Panel` only moves the parent's cursor, but the shell lays out from
         // `ui.max_rect()`, so the app must be handed the safe rect explicitly.
@@ -643,7 +656,8 @@ impl eframe::App for WordAndroidApp {
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst));
+            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst))
+                | wordcraft_ui_egui::phone_ribbon::take_hide_keyboard();
             self.ime_poll_overlay(&ctx, closed);
             self.track_long_press(&ctx);
             // The overlay is the one way to the keyboard; left in place, this makes winit raise it too.
@@ -660,24 +674,19 @@ static IME_COMMIT: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "android")]
 impl WordAndroidApp {
     fn ime_poll_overlay(&self, ctx: &egui::Context, closed: bool) {
-        // Closing the keyboard leaves the text focused, so it stays closed until the user taps
-        // that text again (or focuses other text); reopening on focus alone fought the user.
-        static CLOSED: AtomicBool = AtomicBool::new(false);
-        let field = ctx.output(|o| o.ime.as_ref().map(|ime| ime.rect));
+        static GATE: Mutex<ime_text::Gate> = Mutex::new(ime_text::Gate::new());
+        let field = ctx.output(|o| o.ime.as_ref().map(|ime| (ime.owner, ime.rect)));
         let ime_active = field.is_some();
         wordcraft_ui_egui::set_ime_up(insets::current_all().4 > 0.0);
-        if closed {
-            CLOSED.store(true, Ordering::SeqCst);
-        }
-        let retapped = field.is_some_and(|field| {
-            ctx.input(|i| {
-                i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| field.contains(p))
-            })
+        let (tap, now) = ctx.input(|i| {
+            let tap = i.pointer.any_click().then(|| i.pointer.interact_pos()).flatten();
+            (tap.filter(|_| !self.on_start.get()), i.time)
         });
-        if !ime_active || (retapped && !closed) {
-            CLOSED.store(false, Ordering::SeqCst);
-        }
-        if ime_active && !CLOSED.load(Ordering::SeqCst) && !OVERLAY.load(Ordering::SeqCst) {
+        let wanted = GATE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .wants(field, tap, closed, now);
+        if wanted && !OVERLAY.load(Ordering::SeqCst) {
             // Seed surrounding text context when collapsed at paragraph end so
             // Gboard Persian ZWNJ/autocorrect and backspace work naturally.
             let seed = if self.app.session.sel.is_collapsed() {

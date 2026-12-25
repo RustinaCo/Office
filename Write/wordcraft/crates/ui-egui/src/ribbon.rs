@@ -83,6 +83,12 @@ pub(crate) fn no_ribbon() -> RibbonOutput<String> {
 /// underline; the body on its own lighter fill, ruled above and below.
 pub(crate) const RIBBON_LOOK: RibbonLook = RibbonLook::new(36, 17).arrow(10).row(24).tabs(3).body(craft::menu::ribbon::RibbonBody::Band);
 
+/// The app's colours for the ribbon's phone parts.
+pub(crate) fn phone_look(app: &WordApp) -> crate::phone_ribbon::Look {
+    let t = if app.ui_is_dark() { crate::theme::Tokens::dark() } else { crate::theme::Tokens::light() };
+    crate::phone_ribbon::Look { text: t.text, dim: t.text_dim, accent: t.accent }
+}
+
 /// Draws the Read toolbar or the full ribbon, switching to and from the contextual Equation and
 /// Outlining tabs and showing the available tab strip. The output carries the record of the ribbon's
 /// controls for the keytips.
@@ -173,11 +179,23 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
     let qat: Vec<String> = app.session.ribbon.qat().into_iter().map(str::to_string).collect();
     let qat_shown = app.ui.quick_access_toolbar;
     // The collapse state is written through `ui.collapseRibbon`, the one write path, when the strip toggles it.
-    let tight = crate::tight_height(ui);
-    let shut = crate::ribbon_shut(tight, app.ui.ribbon_collapsed);
+    let phone = crate::phone_ribbon::on_phone();
+    let mut tapped = None;
+    if phone {
+        let labels: Vec<(String, bool)> = names
+            .iter()
+            .map(|(name, custom)| {
+                let label = if *custom { name.clone() } else { tl!(name.as_str()).to_string() };
+                (label, name == "File" || wordcraft_engine::ribbon::CONTEXTUAL_TABS.contains(&name.as_str()))
+            })
+            .collect();
+        let at = names.iter().position(|(name, _)| *name == app.ui.tab).unwrap_or(0);
+        tapped = crate::phone_ribbon::tabs(ui, &phone_look(app), &labels, at).map(|k| names[k].0.clone());
+    }
+    let shut = if phone { crate::phone_ribbon::is_shut(ui) } else { app.ui.ribbon_collapsed };
     let mut collapsed = shut;
     let context_open = std::cell::Cell::new(false);
-    let out = Ribbon::new(tl!("Ribbon").to_string(), &tabs, Bind::given(app.ui.tab.clone()))
+    let out = Ribbon::new(tl!("Ribbon").to_string(), if phone { &[] } else { &tabs }, Bind::given(app.ui.tab.clone()))
         .trailing(&ends)
         .minimised(Bind::bound(&mut collapsed))
         .context_menu(&mut |ui, request, _| {
@@ -186,7 +204,7 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
         })
         // Large icons 36 points square and every other icon 17 (`RIBBON_LOOK`), and the dialog
         // launcher as a small corner arrow, as the old ribbon drew it.
-        .look(RIBBON_LOOK)
+        .look(if phone { RIBBON_LOOK.fit(craft::menu::ribbon::RibbonFit::Scroll) } else { RIBBON_LOOK })
         .launcher_icon(IconId::new("launcher"))
         .show(ui, |row, key| {
             let entry = user_tabs.iter().find(|e| e.name == *key);
@@ -204,14 +222,15 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) -> RibbonOutput<String> {
     if !ui.is_sizing_pass() {
         app.chrome.ribbon_context_menu = context_open.get();
     }
-    if collapsed != shut && crate::shut_ribbon(tight, collapsed) {
+    crate::phone_ribbon::set_row(out.row.filter(|_| phone));
+    if collapsed != shut {
         let _ = app.run("ui.collapseRibbon", json!({}));
     }
     // Only the pointer tells a click from the other ways to choose a tab: the framework takes the keys it acts on out of
     // the pass's events.
     let clicked = ui.ctx().input(|i| i.pointer.any_pressed() || i.pointer.any_released());
     // A click on a tab is reported as `shown`, a pick from the overflow menu as `picked`.
-    if let Some(tab) = out.picked.clone().or_else(|| out.shown.clone())
+    if let Some(tab) = tapped.or_else(|| out.picked.clone()).or_else(|| out.shown.clone())
         && tab != app.ui.tab
     {
         let _ = app.run("ui.tab", json!({"tab": tab}));

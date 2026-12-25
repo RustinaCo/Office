@@ -19,6 +19,7 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
     let title = if dirty { Title::unsaved(text).mark(UnsavedMark::Edited) } else { Title::new(text) };
     let dark = app.ui.brightness == crate::state::Brightness::Dark;
     let mut switch_appearance = false;
+    let look = super::phone_look(app);
     // The bar under the OS frame still carries the document's title, centred.
     TitleBar::new().title_when_native().show_titled(
         ui,
@@ -45,6 +46,9 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut egui::Ui, _cx: &mut BodyCx<'_>) {
                     .show(ui);
             }
             IconButton::command(Icon::Search.id(), "app.palette").label(tl!("Search commands")).show(ui);
+            if crate::phone_ribbon::on_phone() {
+                crate::phone_ribbon::toggle_button(ui, &look);
+            }
         },
     );
     if switch_appearance {
@@ -57,6 +61,11 @@ pub fn title_rail(app: &mut SlideApp, ui: &mut egui::Ui) {
     let dark = app.ui.brightness == crate::state::Brightness::Dark;
     let appearance_label = if dark { tl!("Dark appearance, switch to light") } else { tl!("Light appearance, switch to dark") };
     let mut switch_appearance = false;
+    let look = super::phone_look(app);
+    ui.vertical_centered(|ui| {
+        ui.add_space(4.0);
+        crate::phone_ribbon::toggle_button(ui, &look);
+    });
     egui::ScrollArea::vertical()
         .id_salt("slides_title_rail_scroll")
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)

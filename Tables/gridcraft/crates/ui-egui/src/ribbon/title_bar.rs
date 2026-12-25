@@ -37,6 +37,10 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
         egui::Panel::left("title_rail").exact_size(52.0).frame(egui::Frame::NONE.fill(t.window)).show(ui, |ui| {
             let rect = ui.max_rect();
             ui.painter().line_segment([rect.right_top(), rect.right_bottom()], Stroke::new(1.0, t.ribbon_border));
+            ui.vertical_centered(|ui| {
+                ui.add_space(4.0);
+                crate::phone_ribbon::toggle_button(ui, &super::phone_look(&t));
+            });
             egui::ScrollArea::vertical()
                 .id_salt("tables_title_rail_scroll")
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
@@ -166,10 +170,12 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
                 app.toggle_autosave();
             }
             ui.add_space(if narrow { 2.0 } else { 6.0 });
-            let __k = icon_button(ui, Icon::Home, t.text_dim, "Home", vec2(bw, ch));
-            control_keytip(app, ui, &__k, "start");
-            if __k.clicked() {
-                app.open_dialog("start", json!({}));
+            if !narrow {
+                let __k = icon_button(ui, Icon::Home, t.text_dim, "Home", vec2(bw, ch));
+                control_keytip(app, ui, &__k, "start");
+                if __k.clicked() {
+                    app.open_dialog("start", json!({}));
+                }
             }
             if icon_button(ui, Icon::Save, t.text_dim, "Save", vec2(bw, ch)).clicked()
                 // File operations must include the cell the user is still editing (as the File > Save menu item already does).
@@ -231,6 +237,9 @@ pub fn title_bar(app: &mut SheetApp, ui: &mut Ui) {
                     ui.add_space(3.0 * CONTROL_W);
                 }
                 ui.add_space(if narrow { 4.0 } else { 8.0 });
+                if crate::phone_ribbon::on_phone() {
+                    crate::phone_ribbon::toggle_button(ui, &super::phone_look(&t));
+                }
                 let __k = icon_button(ui, Icon::Search, t.text_dim, "Search commands", vec2(rbw, ch));
                 control_keytip(app, ui, &__k, "commandSearch");
                 if __k.clicked() {

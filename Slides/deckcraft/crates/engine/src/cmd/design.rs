@@ -312,7 +312,7 @@ fn apply_opened_theme(s: &mut Session) -> Result<Value> {
 /// Gives master `mi` the decorative shapes of the theme it now has, in place of the last theme's.
 fn dress(doc: &mut Presentation, mi: usize) {
     let Some(master) = doc.masters.get(mi) else { return };
-    let count = deckcraft_model::theme_art::pieces(&master.theme.name).len();
+    let count = deckcraft_model::theme_art::ids_needed(master);
     let mut ids = (0..count).filter_map(|_| doc.alloc_id()).collect::<Vec<_>>().into_iter();
     let size = doc.slide_size;
     if let Some(master) = doc.masters.get_mut(mi) {

@@ -19,6 +19,8 @@ mod fonts;
 #[path = "../../../shared/ime_text.rs"]
 mod ime_text;
 mod insets;
+#[path = "../../../shared/touch_scroll.rs"]
+mod touch_scroll;
 
 /// Global touch zoom for the phone UI, applied via `framework::install_headless`
 /// + `SheetApp::before_input`.
@@ -359,6 +361,9 @@ impl eframe::App for GridAndroidApp {
                 }
             }
             inject_pending_events(raw);
+            if touch_scroll::feed(raw, gridcraft_ui_egui::phone_ribbon::row()) {
+                ctx.request_repaint();
+            }
             if FIELD.load(Ordering::SeqCst) {
                 let mut sent = LAST_MIRROR_TEXT.lock().unwrap_or_else(|e| e.into_inner());
                 raw.events.extend(ime_text::events(
@@ -398,6 +403,8 @@ impl eframe::App for GridAndroidApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        // The ribbon says again where its row is, if it shows at all this pass.
+        gridcraft_ui_egui::phone_ribbon::set_row(None);
         self.apply_mobile_chrome(&ctx, ui);
         #[cfg(target_os = "android")]
         {
@@ -407,7 +414,8 @@ impl eframe::App for GridAndroidApp {
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst) || FIELD.load(Ordering::SeqCst));
+            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst) || FIELD.load(Ordering::SeqCst))
+                | gridcraft_ui_egui::phone_ribbon::take_hide_keyboard();
             gridcraft_ui_egui::set_ime_up(insets::current_all().4 > 0.0);
             self.poll_picker();
             self.field_pump(&ctx, closed);
