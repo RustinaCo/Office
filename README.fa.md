@@ -78,11 +78,9 @@
 
 | برنامه | `arm64-v8a` | `armeabi-v7a` | `universal` |
 | :--- | :---: | :---: | :---: |
-| **Rustina Write** | **۳۹ مگابایت** | ۳۲ مگابایت | ۷۱ مگابایت |
-| **Rustina Tables** | **۱۹ مگابایت** | ۱۶ مگابایت | ۳۵ مگابایت |
-| **Rustina Slides** | **۲۷ مگابایت** | ۲۳ مگابایت | ۵۰ مگابایت |
-
-**فایل‌های نسخهٔ ۲٫۰٫۰ همین حالا در حال آپلودند** و به‌زودی در صفحهٔ انتشار قرار می‌گیرند.
+| **Rustina Write** | [**۳۹ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Write-2.0.0-arm64-v8a.apk) | [۳۲ مگابایت](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Write-2.0.0-armeabi-v7a.apk) | [۷۱ مگابایت](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Write-2.0.0-universal.apk) |
+| **Rustina Tables** | [**۱۹ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Tables-2.0.0-arm64-v8a.apk) | [۱۶ مگابایت](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Tables-2.0.0-armeabi-v7a.apk) | [۳۵ مگابایت](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Tables-2.0.0-universal.apk) |
+| **Rustina Slides** | [**۲۷ مگابایت**](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Slides-2.0.0-arm64-v8a.apk) | [۲۳ مگابایت](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Slides-2.0.0-armeabi-v7a.apk) | [۵۰ مگابایت](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Slides-2.0.0-universal.apk) |
 
 همهٔ فایل‌ها و توضیحات در [صفحهٔ انتشار](https://github.com/RustinaCo/Office/releases/latest) هستند.
 

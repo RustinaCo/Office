@@ -87,11 +87,9 @@ does not install, take **universal**.
 
 | App | `arm64-v8a` | `armeabi-v7a` | `universal` |
 | :--- | :---: | :---: | :---: |
-| **Rustina Write** | **39 MB** | 32 MB | 71 MB |
-| **Rustina Tables** | **19 MB** | 16 MB | 35 MB |
-| **Rustina Slides** | **27 MB** | 23 MB | 50 MB |
-
-**The version 2.0.0 files are being uploaded right now.** They appear on the release page shortly.
+| **Rustina Write** | [**39 MB**](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Write-2.0.0-arm64-v8a.apk) | [32 MB](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Write-2.0.0-armeabi-v7a.apk) | [71 MB](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Write-2.0.0-universal.apk) |
+| **Rustina Tables** | [**19 MB**](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Tables-2.0.0-arm64-v8a.apk) | [16 MB](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Tables-2.0.0-armeabi-v7a.apk) | [35 MB](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Tables-2.0.0-universal.apk) |
+| **Rustina Slides** | [**27 MB**](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Slides-2.0.0-arm64-v8a.apk) | [23 MB](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Slides-2.0.0-armeabi-v7a.apk) | [50 MB](https://github.com/RustinaCo/Office/releases/download/v2.0.0/Rustina-Slides-2.0.0-universal.apk) |
 
 Checksums and notes are on the [release page](https://github.com/RustinaCo/Office/releases/latest).
 
