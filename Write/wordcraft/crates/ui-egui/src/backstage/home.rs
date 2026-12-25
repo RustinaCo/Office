@@ -144,7 +144,7 @@ pub(super) fn open(ui: &mut Ui, app: &mut WordApp) {
     }
     // Linux and the BSDs (#576): the system dialog needs a file chooser portal or zenity; when it
     // doesn't show up, WordCraft's own browser is always one click away.
-    #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android"), not(target_arch = "wasm32")))]
     if clicked(
         &Button::new(label("Browse in WordCraft…"))
             .id_salt("open-browse-own")

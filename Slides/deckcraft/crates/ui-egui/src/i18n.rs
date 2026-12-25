@@ -202,7 +202,7 @@ pub fn t(s: &str) -> &str {
 
 /// `s` in `lang`; strings without a translation come back unchanged.
 pub fn tr(lang: Lang, s: &str) -> &str {
-    lang.i18n().t(lang.lang, s)
+    crate::rebrand::rebranded(lang.i18n().t(lang.lang, s), "DeckCraft", "Rustina Slides")
 }
 
 /// `s` in the current language as worded for `context`, falling back to the plain translation and

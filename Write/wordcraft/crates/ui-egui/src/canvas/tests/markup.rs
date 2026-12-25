@@ -924,7 +924,7 @@ fn the_balloon_check_reads_painted_text_not_its_name() {
     let card = card(&h);
     // The card still has its name (since craft-libs#3504 with bounds of no area on the column's edge), so a search
     // of the window's names would still find the comment's text.
-    assert!(h.query_all_by_label_contains("WordCraft User: Original").next().is_some(), "the scrolled-out card keeps its name");
+    assert!(h.query_all_by_label_contains("Rustina User: Original").next().is_some(), "the scrolled-out card keeps its name");
     assert!(!paints_inside(&h, card, "Original"), "and paints none of the comment's text: the balloon check reads paint, so it fails");
 }
 

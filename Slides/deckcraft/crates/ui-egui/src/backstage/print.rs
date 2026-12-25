@@ -1,4 +1,4 @@
-use super::files::in_places;
+use super::files::{beside, in_places};
 use super::info::{SAVE_TYPES, pdf_resolution_checkbox, task_row};
 use super::{Backstage, ExportTask, Icon, PrintScope, SlideApp, Ui, Value, json};
 use crate::app::files::pdf_resolution;
@@ -314,7 +314,7 @@ fn choose(
 /// Export a copy as a PDF, handouts or a selected document or picture type.
 pub(super) fn export(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &mut Backstage) {
     // The tasks stand as Open's places do: a side-menu-wide list, a rule, then the chosen task.
-    Row::new().fill_width().show(ui, |ui, _| {
+    beside(ui, |ui| {
         let tasks = [
             ("pdf", "Create PDF Document", "", Some(Icon::File)),
             ("handouts", "Create Handouts", "", Some(Icon::Notes)),
@@ -332,7 +332,9 @@ pub(super) fn export(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: 
                 _ => ExportTask::Pdf,
             };
         });
-        let _ = Divider::vertical().show(ui);
+        if !crate::is_mobile_narrow(ui) {
+            let _ = Divider::vertical().show(ui);
+        }
         Stack::new().wrap_width(WrapWidth::Column).show(ui, |ui, _| match bs.export {
             ExportTask::Pdf => {
                 Text::new(tl!("Create a PDF Document")).role(TypeRole::Heading).show(ui);

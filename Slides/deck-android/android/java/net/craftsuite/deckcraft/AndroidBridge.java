@@ -364,6 +364,17 @@ public class AndroidBridge {
     private static byte[] openBytes;
     private static String openUri;
     private static String createUri;
+
+    private static String queryDisplayName(android.content.Context ctx, Uri uri) {
+        try (Cursor c = ctx.getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) return c.getString(idx);
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
     private static boolean cancelled = false;
 
     /** Called on the UI thread by {@link FilePickerActivity}. */
@@ -422,10 +433,11 @@ public class AndroidBridge {
         return b;
     }
 
+    /** The destination the user made, as its uri, a line break and its file name. */
     public static synchronized String takeCreateUri() {
         String u = createUri;
         createUri = null;
-        return u;
+        return u == null || activity == null ? null : u + "\n" + queryDisplayName(activity, Uri.parse(u));
     }
 
     public static synchronized boolean takeCancelled() {

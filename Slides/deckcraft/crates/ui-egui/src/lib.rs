@@ -336,6 +336,8 @@ pub fn is_touch_ui() -> bool {
 
 #[path = "../../../../../shared/phone_prefs.rs"]
 pub(crate) mod phone_prefs;
+#[path = "../../../../../shared/rebrand.rs"]
+mod rebrand;
 #[path = "../../../../../shared/phone_ribbon.rs"]
 pub mod phone_ribbon;
 pub use phone_ribbon::{is_ime_up, set_ime_up};

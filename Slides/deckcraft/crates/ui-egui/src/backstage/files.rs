@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use craft::behavior::{Selection, keyed};
 use craft::ui::buttons::{Button, ControlPlace, Link};
 use craft::ui::contract::{
-    ActivateOn, Bind, BodyCx, CollectionEvent, LeastWidth, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing,
+    ActivateOn, Bind, BodyCx, CollectionEvent, Gap, LeastWidth, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing,
     clicked,
 };
 use craft::ui::display::{Divider, Picture, PictureSize, Shade, Text};
@@ -275,9 +275,18 @@ pub(super) fn in_places<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     )
 }
 
+/// The parts of a page side by side, or one under the other on an upright phone.
+pub(super) fn beside(ui: &mut Ui, mut add: impl FnMut(&mut Ui)) {
+    if crate::is_mobile_narrow(ui) {
+        let _ = Stack::new().fill_width().gap(Gap::Section).show(ui, |ui, _| add(ui));
+    } else {
+        let _ = Row::new().fill_width().show(ui, |ui, _| add(ui));
+    }
+}
+
 /// The places to open from and the full list of matching recent presentations.
 pub(super) fn open_page(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &mut Backstage, out: &mut Outcome) {
-    Row::new().fill_width().show(ui, |ui, _| {
+    beside(ui, |ui| {
         Stack::new().least_width(LeastWidth::SideMenu).show(ui, |ui, _| {
             let places = [Place::Recent, Place::Browse];
             let source = keyed(&places, |place: &Place| *place);
@@ -307,7 +316,9 @@ pub(super) fn open_page(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, b
                 }
             }
         });
-        let _ = Divider::vertical().show(ui);
+        if !crate::is_mobile_narrow(ui) {
+            let _ = Divider::vertical().show(ui);
+        }
         Stack::new().fill_width().show(ui, |ui, _| {
             // A search box keeps one width while its query changes, as production's does, not its text's.
             Row::new().show(ui, |ui, _| {

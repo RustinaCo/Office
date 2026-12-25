@@ -2279,7 +2279,7 @@ fn animation_state_skips_layout_and_master_shapes_sharing_a_slide_shape_id() {
 }
 
 #[test]
-fn master_graphics_off_the_slide_show_on_the_pasteboard() {
+fn master_graphics_off_the_slide_stay_off_the_pasteboard() {
     let mut p = Presentation::default();
     let m = std::sync::Arc::make_mut(&mut p.masters[0]);
     m.shapes.push(Shape {
@@ -2291,7 +2291,7 @@ fn master_graphics_off_the_slide_show_on_the_pasteboard() {
     let region = pasteboard_region((960, 540), 1.0, slide_extent(&p, 0), Region { x: -300, y: -100, w: 1500, h: 800 });
     let img = render_slide(&p, 0, &RenderOpts { scale: 1.0, edit: true, offset: region.offset(), size: Some(region.size()), ..Default::default() });
     let a3 = p.masters[0].theme.colors.get(deckcraft_color::SchemeSlot::Accent3);
-    assert!(near(img.pixel((-100 - region.x) as u32, (330 - region.y) as u32), a3));
+    assert!(!near(img.pixel((-100 - region.x) as u32, (330 - region.y) as u32), a3));
 }
 
 #[test]

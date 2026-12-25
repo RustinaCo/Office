@@ -178,11 +178,8 @@ enum ActivePick {
         id: PickId,
         purpose: String,
     },
-    Save {
-        id: PickId,
-        library: PathBuf,
-        record_saf: bool,
-    },
+    /// A new file to write, by the name asked for.
+    Save { id: PickId, name: String },
 }
 
 struct AndroidFilesState {
@@ -231,6 +228,17 @@ impl Files for AndroidFiles {
                 id.0,
                 Picked::Unavailable("folder picker unavailable on Android".into()),
             );
+            return id;
+        }
+        #[cfg(target_os = "android")]
+        if matches!(request.kind, PickKind::Save) {
+            let mut name = request.file_name.clone().unwrap_or_else(|| "Presentation1.pptx".to_string());
+            if let (None, Some(ext)) = (Path::new(&name).extension(), &request.suggested_extension) {
+                name = format!("{name}.{ext}");
+            }
+            let ext = Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+            bridge::launch_create(mime_for_ext(&ext), &name);
+            self.state.lock().unwrap_or_else(|e| e.into_inner()).active = Some(ActivePick::Save { id, name });
             return id;
         }
         #[cfg(target_os = "android")]
@@ -297,7 +305,9 @@ impl Files for AndroidFiles {
         std::fs::rename(&tmp, path).map_err(|e| FileError::Other(e.to_string()))?;
         #[cfg(target_os = "android")]
         if let Some(uri) = get_saf(path) {
-            let _ = bridge::write_uri(&uri, bytes);
+            if !bridge::write_uri(&uri, bytes) {
+                return Err(FileError::Other("The file could not be written. Use Save As to save it somewhere else.".into()));
+            }
         }
         Ok(false)
     }
@@ -313,51 +323,9 @@ impl Files for AndroidFiles {
         None
     }
 
-    fn save(&self, request: PickRequest, bytes: Vec<u8>) -> PickId {
-        let id = self.alloc_id(&request);
-        #[cfg(target_os = "android")]
-        {
-            if let Some(dir) = LIB_DIR.get() {
-                let _ = std::fs::create_dir_all(dir);
-                let suggested = request.file_name.as_deref().unwrap_or("Presentation1.pptx");
-                let p = Path::new(suggested);
-                let ext = p
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|e| e.to_ascii_lowercase())
-                    .or_else(|| request.suggested_extension.clone())
-                    .unwrap_or_else(|| "pptx".to_string());
-                let stem = p
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .map(sanitize_stem)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "Presentation1".to_string());
-                let library = unique_path(dir, &stem, &ext);
-                if let Err(e) = std::fs::write(&library, &bytes) {
-                    let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    st.pending_order.retain(|(pid, _)| *pid != id);
-                    st.answers.insert(id.0, Picked::Failed(e.to_string()));
-                    return id;
-                }
-                let is_export = matches!(ext.as_str(), "pdf" | "png" | "jpg" | "jpeg");
-                {
-                    let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    st.active = Some(ActivePick::Save {
-                        id,
-                        library,
-                        record_saf: !is_export,
-                    });
-                }
-                bridge::launch_create(mime_for_ext(&ext), &format!("{stem}.{ext}"));
-                return id;
-            }
-        }
-        let _ = (request, bytes);
-        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        st.pending_order.retain(|(pid, _)| *pid != id);
-        st.answers.insert(id.0, Picked::Cancelled);
-        id
+    /// Only for hosts whose browser saves, which this is not ([`Files::browser_saves`]).
+    fn save(&self, request: PickRequest, _bytes: Vec<u8>) -> PickId {
+        self.pick(request)
     }
 
     fn can_pick(&self) -> bool {
@@ -855,35 +823,20 @@ impl DeckAndroidApp {
             }
             return;
         }
-        if let Some(uri) = bridge::take_create_uri() {
+        if let Some((uri, chosen)) = bridge::take_create_uri() {
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(ActivePick::Save {
-                id,
-                library,
-                record_saf: save_saf,
-            }) = st.active.take()
-            {
+            if let (Some(ActivePick::Save { id, name }), Some(dir)) = (st.active.take(), LIB_DIR.get()) {
                 st.pending_order.retain(|(pid, _)| *pid != id);
-                match std::fs::read(&library) {
-                    Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
-                        if save_saf {
-                            record_saf(&library, uri);
-                        }
-                        st.answers.insert(
-                            id.0,
-                            Picked::Saved {
-                                path: library,
-                                file_type: None,
-                            },
-                        );
-                    }
-                    _ => {
-                        st.answers.insert(
-                            id.0,
-                            Picked::Failed("write to picked location failed".into()),
-                        );
-                    }
-                }
+                let _ = std::fs::create_dir_all(dir);
+                let asked = Path::new(&name);
+                // The name the user gave it; the type is the one asked for where the picker left it out.
+                let chosen = Path::new(if chosen.is_empty() { &name } else { &chosen });
+                let ext = chosen.extension().or(asked.extension()).and_then(|e| e.to_str()).unwrap_or_default();
+                let stem = chosen.file_stem().and_then(|s| s.to_str()).map(sanitize_stem).unwrap_or_default();
+                // The app writes its own copy, whose every write goes on to the file the user made.
+                let library = unique_path(dir, if stem.is_empty() { "Document" } else { &stem }, ext);
+                record_saf(&library, uri);
+                st.answers.insert(id.0, Picked::Saved { path: library, file_type: None });
             }
         }
     }

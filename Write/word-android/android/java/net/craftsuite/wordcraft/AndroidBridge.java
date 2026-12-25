@@ -404,10 +404,11 @@ public class AndroidBridge {
         return b;
     }
 
+    /** The destination the user made, as its uri, a line break and its file name. */
     public static synchronized String takeCreateUri() {
         String u = createUri;
         createUri = null;
-        return u;
+        return u == null || activity == null ? null : u + "\n" + queryDisplayName(activity, Uri.parse(u));
     }
 
     public static synchronized boolean takeCancelled() {

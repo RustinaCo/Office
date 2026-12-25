@@ -3,7 +3,7 @@
 //! Shared by the apps built on craft, included with `#[path]`.
 
 use craft::ui::choice::Checkbox;
-use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowCollection as _, ShowContainer as _};
+use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::{Shade, Text};
 use craft::ui::layout_components::Stack;
 use craft::ui::patterns::preferences::{PrefValue, PreferencesModel, RowKind};

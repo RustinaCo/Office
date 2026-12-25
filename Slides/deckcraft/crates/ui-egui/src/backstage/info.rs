@@ -45,6 +45,12 @@ pub(super) const PROPERTIES: [(&str, &str, &str); 7] = [
 
 /// A task's action beside its heading and explanation, sized by the controls and content.
 pub(super) fn task_row(ui: &mut Ui, icon: Icon, label: &'static str, title: &'static str, detail: &'static str, enabled: bool) -> bool {
+    if crate::is_mobile_narrow(ui) {
+        // No room beside the button for the text.
+        let pressed = Button::new(label).icon(icon.id()).enabled(enabled).show(ui).clicked();
+        Text::new(tl!(detail)).shade(Shade::Muted).show(ui);
+        return pressed;
+    }
     Row::new()
         .gap(Gap::Section)
         .show(ui, |ui, _| {
@@ -69,8 +75,15 @@ pub(super) fn info(app: &mut SlideApp, ui: &mut Ui, _cx: &mut BodyCx<'_>, bs: &m
     let title = v.get("title").and_then(Value::as_str).unwrap_or("");
     let dirty = v.get("dirty").and_then(Value::as_bool).unwrap_or(false);
     Text::new(title.to_string()).role(TypeRole::Display).tone(Tone::Accent).show(ui);
-    Text::new(path.as_deref().unwrap_or(tl!("Not saved yet")).to_string()).shade(Shade::Muted).show(ui);
-    if let Some(path) = &path {
+    // On Android the path is the app's own copy of the file, which means nothing to the user.
+    let android = cfg!(target_os = "android");
+    let place = match &path {
+        Some(path) if android => path.rsplit('/').next().unwrap_or(path),
+        Some(path) => path,
+        None => tl!("Not saved yet"),
+    };
+    Text::new(place.to_string()).shade(Shade::Muted).show(ui);
+    if let Some(path) = path.as_ref().filter(|_| !android) {
         Row::new().wrap(true).show(ui, |ui, _| {
             if Button::new(tl!("Copy path")).show(ui).clicked() {
                 match ClipboardHandle::of(ui.ctx()).offer(&[ClipItem::Text(path.as_str().into())]) {

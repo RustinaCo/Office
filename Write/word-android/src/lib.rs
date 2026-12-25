@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 use craft::host::{
     FileError, FileFilter, Files, Host, PendingPick, PickId, PickKind, PickRequest, Picked, Wake,
@@ -71,9 +71,21 @@ const LONG_PRESS_MS: u128 = 550;
 const LONG_PRESS_SLOP: f32 = 12.0;
 
 #[cfg(target_os = "android")]
-static MIRROR: Mutex<Option<Mirror>> = Mutex::new(None);
+static MIRRORS: LazyLock<Mutex<Vec<Mirror>>> = LazyLock::new(|| {
+    let saved: HashMap<PathBuf, String> =
+        settings_dir().and_then(|dir| std::fs::read(dir.join("saf_map.json")).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    Mutex::new(
+        saved
+            .into_iter()
+            .filter(|(library, _)| library.exists())
+            .map(|(library, uri)| Mirror { stamp: file_stamp(&library), library, uri })
+            .collect(),
+    )
+});
 
 #[cfg(target_os = "android")]
+/// The app's own copy of a file the user picked, and the file itself. Kept between runs, so a document opened
+/// from the recent list still saves to the user's file.
 struct Mirror {
     library: PathBuf,
     uri: String,
@@ -94,26 +106,33 @@ fn file_stamp(path: &Path) -> (u64, u64) {
 }
 
 #[cfg(target_os = "android")]
-fn mirror_tick() {
-    let (library, uri, stamp) = {
-        let m = MIRROR.lock().unwrap_or_else(|e| e.into_inner());
-        match m.as_ref() {
-            Some(m) => (m.library.clone(), m.uri.clone(), m.stamp),
-            None => return,
+fn remember_mirror(library: &Path, uri: String) {
+    let mut mirrors = MIRRORS.lock().unwrap_or_else(|e| e.into_inner());
+    mirrors.retain(|m| m.library != library);
+    mirrors.push(Mirror { stamp: file_stamp(library), library: library.to_path_buf(), uri });
+    let raw: HashMap<&Path, &str> = mirrors.iter().map(|m| (m.library.as_path(), m.uri.as_str())).collect();
+    if let (Some(dir), Ok(json)) = (settings_dir(), serde_json::to_vec(&raw)) {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("saf_map.json"), json);
+    }
+}
+
+/// Hands each copy the app has written since the last pass on to the user's file. Returns the name of one that could
+/// not be written.
+#[cfg(target_os = "android")]
+fn mirror_tick() -> Option<String> {
+    let mut failed = None;
+    for m in MIRRORS.lock().unwrap_or_else(|e| e.into_inner()).iter_mut() {
+        let now = file_stamp(&m.library);
+        if now == m.stamp || now == (0, 0) {
+            continue;
         }
-    };
-    let now = file_stamp(&library);
-    if now == stamp {
-        return;
-    }
-    let Ok(bytes) = std::fs::read(&library) else {
-        return;
-    };
-    if bridge::write_uri(&uri, &bytes)
-        && let Some(m) = MIRROR.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
-    {
         m.stamp = now;
+        if !std::fs::read(&m.library).is_ok_and(|bytes| bridge::write_uri(&m.uri, &bytes)) {
+            failed = m.library.file_name().map(|n| n.to_string_lossy().into_owned());
+        }
     }
+    failed
 }
 
 #[cfg(target_os = "android")]
@@ -131,11 +150,8 @@ fn settings_dir() -> Option<PathBuf> {
 
 enum ActivePick {
     Open(PickId),
-    Save {
-        id: PickId,
-        library: PathBuf,
-        record_saf: bool,
-    },
+    /// A new file to write, by the name asked for.
+    Save { id: PickId, name: String },
 }
 
 struct AndroidFilesState {
@@ -184,6 +200,17 @@ impl Files for AndroidFiles {
                 id.0,
                 Picked::Unavailable("folder picker unavailable on Android".into()),
             );
+            return id;
+        }
+        #[cfg(target_os = "android")]
+        if matches!(request.kind, PickKind::Save) {
+            let mut name = request.file_name.clone().unwrap_or_else(|| "Document1.docx".to_string());
+            if let (None, Some(ext)) = (Path::new(&name).extension(), &request.suggested_extension) {
+                name = format!("{name}.{ext}");
+            }
+            let ext = Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+            bridge::launch_create(mime_for_ext(&ext), &name);
+            self.state.lock().unwrap_or_else(|e| e.into_inner()).active = Some(ActivePick::Save { id, name });
             return id;
         }
         #[cfg(target_os = "android")]
@@ -259,54 +286,9 @@ impl Files for AndroidFiles {
         None
     }
 
-    fn save(&self, request: PickRequest, bytes: Vec<u8>) -> PickId {
-        let id = self.alloc_id(&request);
-        #[cfg(target_os = "android")]
-        {
-            if let Some(dir) = LIB_DIR.get() {
-                let _ = std::fs::create_dir_all(dir);
-                let suggested = request.file_name.as_deref().unwrap_or("Document1.docx");
-                let p = Path::new(suggested);
-                let ext = p
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|e| e.to_ascii_lowercase())
-                    .or_else(|| request.suggested_extension.clone())
-                    .unwrap_or_else(|| "docx".to_string());
-                let stem = p
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .map(sanitize_stem)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| "Document1".to_string());
-                let library = unique_path(dir, &stem, &ext);
-                if let Err(e) = std::fs::write(&library, &bytes) {
-                    let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    st.pending_order.retain(|(pid, _)| *pid != id);
-                    st.answers.insert(id.0, Picked::Failed(e.to_string()));
-                    return id;
-                }
-                let record_saf = !matches!(
-                    ext.as_str(),
-                    "pdf" | "png" | "jpg" | "jpeg" | "html" | "htm"
-                );
-                {
-                    let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                    st.active = Some(ActivePick::Save {
-                        id,
-                        library: library.clone(),
-                        record_saf,
-                    });
-                }
-                bridge::launch_create(mime_for_ext(&ext), &format!("{stem}.{ext}"));
-                return id;
-            }
-        }
-        let _ = (request, bytes);
-        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        st.pending_order.retain(|(pid, _)| *pid != id);
-        st.answers.insert(id.0, Picked::Cancelled);
-        id
+    /// Only for hosts whose browser saves, which this is not ([`Files::browser_saves`]).
+    fn save(&self, request: PickRequest, _bytes: Vec<u8>) -> PickId {
+        self.pick(request)
     }
 
     fn can_pick(&self) -> bool {
@@ -562,9 +544,7 @@ impl WordAndroidApp {
         #[cfg(target_os = "android")]
         if !insets::is_tablet() {
             let _ = app.run("view.pageWidth", serde_json::json!({}));
-            if first_run {
-                let _ = app.run("view.ruler", serde_json::json!({"value": false}));
-            }
+            let _ = app.run("view.ruler", serde_json::json!({"value": false}));
         }
 
         // File › Options opens on its list of pages.
@@ -604,7 +584,9 @@ impl eframe::App for WordAndroidApp {
                     handle: None,
                 }]);
             }
-            mirror_tick();
+            if let Some(name) = mirror_tick() {
+                self.app.status(format!("Couldn't write to {name}. Use File › Save As to save it somewhere else."));
+            }
         }
         self.app.logic(ctx);
         self.settings.lock().tick(std::time::Instant::now());
@@ -812,12 +794,7 @@ impl WordAndroidApp {
                 let library = unique_path(dir, &stem, ext);
                 if std::fs::write(&library, &bytes).is_ok() {
                     if let Some(uri) = saf_uri {
-                        let stamp = file_stamp(&library);
-                        *MIRROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mirror {
-                            library: library.clone(),
-                            uri,
-                            stamp,
-                        });
+                        remember_mirror(&library, uri);
                     }
                     staged_path = Some(library);
                 }
@@ -842,40 +819,20 @@ impl WordAndroidApp {
             }
             return;
         }
-        if let Some(uri) = bridge::take_create_uri() {
+        if let Some((uri, chosen)) = bridge::take_create_uri() {
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(ActivePick::Save {
-                id,
-                library,
-                record_saf,
-            }) = st.active.take()
-            {
+            if let (Some(ActivePick::Save { id, name }), Some(dir)) = (st.active.take(), LIB_DIR.get()) {
                 st.pending_order.retain(|(pid, _)| *pid != id);
-                match std::fs::read(&library) {
-                    Ok(bytes) if bridge::write_uri(&uri, &bytes) => {
-                        if record_saf {
-                            let stamp = file_stamp(&library);
-                            *MIRROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(Mirror {
-                                library: library.clone(),
-                                uri,
-                                stamp,
-                            });
-                        }
-                        st.answers.insert(
-                            id.0,
-                            Picked::Saved {
-                                path: library,
-                                file_type: None,
-                            },
-                        );
-                    }
-                    _ => {
-                        st.answers.insert(
-                            id.0,
-                            Picked::Failed("write to picked location failed".into()),
-                        );
-                    }
-                }
+                let _ = std::fs::create_dir_all(dir);
+                let asked = Path::new(&name);
+                // The name the user gave it; the type is the one asked for where the picker left it out.
+                let chosen = Path::new(if chosen.is_empty() { &name } else { &chosen });
+                let ext = chosen.extension().or(asked.extension()).and_then(|e| e.to_str()).unwrap_or_default();
+                let stem = chosen.file_stem().and_then(|s| s.to_str()).map(sanitize_stem).unwrap_or_default();
+                // The app writes its own copy, whose every write goes on to the file the user made.
+                let library = unique_path(dir, if stem.is_empty() { "Document" } else { &stem }, ext);
+                remember_mirror(&library, uri);
+                st.answers.insert(id.0, Picked::Saved { path: library, file_type: None });
             }
         }
     }

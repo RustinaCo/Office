@@ -408,21 +408,7 @@ pub fn get<'a>(context: &str, s: &'a str) -> Option<&'a str> {
 
 /// `s` in `lang`; strings without a translation come back unchanged.
 pub fn tr(lang: Lang, s: &str) -> &str {
-    let s = lang.i18n().t(lang.lang, display_source(s));
-    if s.contains("WordCraft") { rebranded(s) } else { s }
-}
-
-/// `s` with this app's own name in place of the upstream one. The catalogs keep the upstream strings as keys.
-fn rebranded(s: &str) -> &'static str {
-    static NAMED: std::sync::Mutex<std::collections::BTreeMap<String, &'static str>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
-    let mut named = NAMED.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(out) = named.get(s) {
-        return out;
-    }
-    // One small leak per interface string that names the app, some thirty in all.
-    let out: &'static str = Box::leak(s.replace("WordCraft", crate::BRAND_FULL).into_boxed_str());
-    named.insert(s.to_owned(), out);
-    out
+    crate::rebrand::rebranded(lang.i18n().t(lang.lang, display_source(s)), "WordCraft", crate::BRAND_FULL)
 }
 
 /// A style's name as the interface shows it: built-in styles (`Normal`, `Heading 2`, `TOC 3`) in

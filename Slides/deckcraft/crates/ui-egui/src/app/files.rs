@@ -188,7 +188,7 @@ fn command_for(purpose: FilePurpose, name: &str, bytes: &[u8]) -> Result<&'stati
         FilePurpose::Open => open_command(name),
         FilePurpose::Infer => infer_command(name, bytes),
     };
-    cmd.ok_or_else(|| format!("{name}: DeckCraft can't open this kind of file"))
+    cmd.ok_or_else(|| format!("{name}: Rustina Slides can't open this kind of file"))
 }
 
 impl SlideApp {
@@ -912,7 +912,7 @@ impl SlideApp {
             // place: Save asks for a new file instead, as an untitled document's Save does.
             let ext = Path::new(&name).extension().unwrap_or_default().to_string_lossy();
             self.set_status_message(crate::i18n::Message::Fmt(
-                "DeckCraft can't save {original} in its file type; choose a name to save a copy as .{ext}",
+                "Rustina Slides can't save {original} in its file type; choose a name to save a copy as .{ext}",
                 vec![("original", original.to_string()), ("ext", ext.to_string())],
             ));
             own = None;
@@ -1148,7 +1148,7 @@ impl SlideApp {
                     let format = presentation_save_format(&out.to_string_lossy()).ok_or_else(|| {
                         let allowed = WRITABLE_EXTENSIONS.iter().copied().filter(|format| is_presentation_save_format(format)).collect::<Vec<_>>();
                         format!(
-                            "DeckCraft can't save the file type of {} as a presentation. Choose .{} or use Export to make a copy.",
+                            "Rustina Slides can't save the file type of {} as a presentation. Choose .{} or use Export to make a copy.",
                             out.display(),
                             allowed.join(", .")
                         )

@@ -48,8 +48,8 @@ impl egui::Plugin for TakeRequest {
 }
 
 /// Decides when a focused text shows the keyboard: when the user taps the text itself. A text the
-/// app focuses on its own, like the search box of a page just opened, does not, and what the user last chose for a text, open or closed, holds
-/// when the focus leaves it for a button and comes back.
+/// app focuses on its own, like the search box of a page just opened, does not, and what the user last
+/// chose for a text, open or closed, holds when the focus leaves it for a button and comes back.
 pub struct Gate {
     owner: Option<egui::Id>,
     shut: bool,
@@ -67,13 +67,13 @@ impl Gate {
         if let Some(tap) = tap {
             self.tapped = Some((tap, now));
         }
+        // Also with no text focused: the pass that hears of it may fall while the focus is away.
+        self.shut |= closed;
         let Some((owner, place)) = field else { return false };
         if self.owner.replace(owner) != Some(owner) {
-            self.shut = !self.tapped.is_some_and(|(at, when)| now - when <= 0.6 && place.contains(at));
+            self.shut = closed || !self.tapped.is_some_and(|(at, when)| now - when <= 0.6 && place.contains(at));
         }
-        if closed {
-            self.shut = true;
-        } else if tap.is_some_and(|tap| place.contains(tap)) {
+        if !closed && tap.is_some_and(|tap| place.contains(tap)) {
             self.shut = false;
         }
         !self.shut
@@ -110,5 +110,6 @@ mod tests {
         assert!(!gate.wants(None, off, false, 12.0));
         assert!(!gate.wants(dialog, None, false, 12.1), "a tap opened a dialog that focuses its field");
         assert!(gate.wants(dialog, on, false, 13.0));
+        assert!(!gate.wants(None, None, true, 14.0) && !gate.wants(dialog, None, false, 14.1), "closed while the focus was away");
     }
 }
