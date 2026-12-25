@@ -89,15 +89,26 @@ impl Session {
         }
         // Shapes, topmost first.
         // Locked objects are still picked (to format them or type in them); they just don't move.
-        for sh in st.shapes().iter().rev() {
-            if sh.hidden {
+        // One only near `p` gives way to a text box behind it that `p` is in: a finger's wide
+        // tolerance reaches from the title into the subtitle below.
+        let mut near = None;
+        for sh in st.shapes().iter().rev().filter(|sh| !sh.hidden) {
+            if near.is_some() {
+                if (sh.ph.is_some() || sh.text_box)
+                    && let Some(h) = hit_shape(st, sh, p, 0.0)
+                {
+                    return Some(h);
+                }
                 continue;
             }
-            if let Some(h) = hit_shape(st, sh, p, tol) {
+            let Some(h) = hit_shape(st, sh, p, tol) else { continue };
+            let x = xfrm_of(&st.doc, &st.selection, sh);
+            if !(sh.ph.is_some() || sh.text_box) || Rect::new(0.0, 0.0, x.w, x.h).contains(x.affine().inverse() * p) {
                 return Some(h);
             }
+            near = Some(h);
         }
-        None
+        near
     }
 
     /// Feed a pointer event to the active tool. Returns what happened (for agents).

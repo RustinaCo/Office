@@ -1,6 +1,6 @@
 [package]
 name = "wordcraft-android"
-version = "1.4.0"
+version = "2.0.0"
 edition = "2024"
 description = "WordCraft on Android (same engine + egui UI, Android backend)"
 license = "MIT OR Apache-2.0"

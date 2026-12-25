@@ -97,6 +97,10 @@ jobs:
           if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
             KS_PASS="${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD secret must be set when ANDROID_KEYSTORE_BASE64 is provided}"
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            # A release signed with a throwaway key could never be updated by the people who install it.
+            echo "::error::Set the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD secrets before pushing a release tag."
+            exit 1
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not configured; generating an ephemeral CI keystore."
             KS_PASS="ephemeral-$(date +%s)"
@@ -162,6 +166,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download built APKs
         uses: actions/download-artifact@v4
         with:
@@ -181,25 +188,15 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: Rustina Office ${{ github.ref_name }}
           prerelease: false
-          body: |
-            ## Rustina Office ${{ github.ref_name }}
-
-            **Desktop Microsoft Office power on Android — 100% offline, zero ads, zero accounts, zero network permissions.**
-
-            ### What's New in ${{ github.ref_name }}
-            - **Per-Architecture Lightweight APKs & Universal Package**: Choose `arm64-v8a` *(recommended for modern phones & tablets, including Xiaomi Redmi Note / Samsung Galaxy / Pixel)*, `armeabi-v7a` *(32-bit ARM)*, `x86_64`, `x86`, or `universal` (`arm64-v8a` + `armeabi-v7a`).
-            - **Touch, IME & Layout Polish Across All 3 Apps**: Smooth 1-finger panning/scrolling, refined 2-finger pinch-zoom, reliable Android SAF save-back & "Open with" intents, Back key handling, safe-area & soft-keyboard clearance, mobile portrait/landscape layouts, and Persian/Arabic BiDi support.
-            - **8+ Inch Tablet Desktop Mode**: Automatic detection on tablets >= ~8" (`diag >= 7.8"` & `sw >= 540dp`, or `sw >= 600dp`) switches the layout back to the horizontal desktop Ribbon, TitleBar, and StatusBar while keeping all Android touch gestures active.
-            - **Broad Android Compatibility (`minSdk 24` / Android 7.0+ through Android 15+)**: Dedicated package IDs (`com.rustina.office.{write,tables,slides}`), `extractNativeLibs="true"`, `android:resizeableActivity="true"`, size-optimized builds, and `SHA256SUMS.txt` verification.
-
-            ### Architecture Guide
-            | Architecture | Best For |
-            | :--- | :--- |
-            | **`arm64-v8a`** *(Recommended)* | Modern Android phones & tablets (Redmi Note, Xiaomi, Samsung, Pixel, etc.) — smallest & fastest |
-            | **`armeabi-v7a`** | Older 32-bit ARM Android phones & tablets (Android 7.0+) |
-            | **`universal`** | Single installer bundling both `arm64-v8a` and `armeabi-v7a` |
-            | **`x86_64`** | Android on Chromebooks, PCs, WSA, and 64-bit x86 emulators |
-            | **`x86`** | Older 32-bit x86 tablets and emulators |
+          body_path: RELEASE_NOTES.md
           files: |
             dist/*.apk
             dist/SHA256SUMS.txt
+
+      - name: Remove older releases, now that the new one is out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -vx "$GITHUB_REF_NAME" \
+            | while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done || true

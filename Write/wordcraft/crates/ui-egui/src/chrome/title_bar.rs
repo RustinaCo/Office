@@ -365,7 +365,6 @@ pub(crate) fn show_rail(ui: &mut Ui, _cx: &mut craft::ui::contract::BodyCx<'_>, 
                     .glyphs(GlyphRole::Tool)
                     .tooltip(TooltipSpec::new(tl!("Switch light/dark theme").to_string()))
                     .show(ui);
-                let _ = autosave(app, ui, true);
                 let _ = IconButton::command(crate::icons::for_command("edit.undo"), CommandRef::new("edit.undo"))
                     .label(tl!("Undo").to_string())
                     .glyphs(GlyphRole::Tool)

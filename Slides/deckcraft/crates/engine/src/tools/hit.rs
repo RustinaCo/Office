@@ -86,7 +86,8 @@ pub(super) enum EditZone {
 }
 
 /// Classify slide point `p` against box `x`, in the box's own (rotated, flipped) frame. Inside
-/// small boxes the band narrows to a quarter of the box so their text stays reachable.
+/// the box the band is at most a twelfth of it: a finger's wide tolerance would otherwise cover the
+/// text at the top or bottom of a title.
 pub(super) fn edit_zone(x: &Xfrm, p: Point, tol: f64) -> EditZone {
     let l = x.affine().inverse() * p;
     let (w, h) = (x.w.max(0.0), x.h.max(0.0));
@@ -94,7 +95,7 @@ pub(super) fn edit_zone(x: &Xfrm, p: Point, tol: f64) -> EditZone {
     if !(l.x.is_finite() && l.y.is_finite()) || l.x < -tol || l.y < -tol || l.x > w + tol || l.y > h + tol {
         return EditZone::Outside;
     }
-    let inner = tol.min(w / 4.0).min(h / 4.0);
+    let inner = tol.min(w / 12.0).min(h / 12.0);
     if l.x > inner && l.y > inner && l.x < w - inner && l.y < h - inner { EditZone::Inside } else { EditZone::Frame }
 }
 

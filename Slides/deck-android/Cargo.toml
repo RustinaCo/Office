@@ -1,6 +1,6 @@
 [package]
 name = "deckcraft-android"
-version = "1.4.0"
+version = "2.0.0"
 edition = "2024"
 description = "Rustina Slides on Android (pure-Rust presentation editor and player)"
 license = "MIT OR Apache-2.0"

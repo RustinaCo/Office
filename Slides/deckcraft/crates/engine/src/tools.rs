@@ -404,4 +404,22 @@ mod tests {
         let anchor2 = n.affine() * Point::new(0.0, 0.0);
         assert!((anchor - anchor2).hypot() < 1e-6, "{anchor:?} {anchor2:?}");
     }
+
+    #[test]
+    fn a_wide_tap_in_the_title_picks_the_title_not_the_subtitle_below() {
+        let mut s = Session::new();
+        s.execute("file.new", &json!({})).unwrap();
+        let st = s.active().unwrap();
+        let (title, below) = (&st.shapes()[0], &st.shapes()[1]);
+        let (t, b) = (xfrm_of(&st.doc, &st.selection, title), xfrm_of(&st.doc, &st.selection, below));
+        let (title, below) = (title.id, below.id);
+        let at = |y| s.hit_test(Point::new(t.x + t.w / 2.0, y), 40.0);
+        assert!(matches!(at(t.y + t.h - 10.0), Some(Hit::Shape { id, .. }) if id == title));
+        assert!(matches!(at(b.y + b.h + 20.0), Some(Hit::Shape { id, .. }) if id == below), "a near miss still picks");
+        let tap = Point::new(t.x + t.w / 2.0, t.y + t.h - 25.0);
+        for kind in [PointerKind::Down, PointerKind::Up] {
+            s.pointer(PointerEvent { kind, x: tap.x, y: tap.y, mods: Mods::default(), tol: 40.0, pressure: None }).unwrap();
+        }
+        assert_eq!(s.active().unwrap().selection.text.as_ref().map(|t| t.shape), Some(title), "a tap on the text edits it");
+    }
 }
