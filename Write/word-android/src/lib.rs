@@ -157,6 +157,13 @@ fn stage(name: &str, uri: Option<String>, bytes: &[u8]) -> Option<PathBuf> {
     let p = Path::new(name);
     let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("docx");
     let stem = p.file_stem().and_then(|s| s.to_str()).map(sanitize_stem).filter(|s| !s.is_empty());
+    // Opened again unchanged: the copy already here, not a "Report (2)".
+    let known = MIRRORS.lock().unwrap_or_else(|e| e.into_inner()).iter()
+        .find(|m| Some(&m.uri) == uri.as_ref() && std::fs::read(&m.library).is_ok_and(|b| b == bytes))
+        .map(|m| m.library.clone());
+    if known.is_some() {
+        return known;
+    }
     let library = unique_path(dir, stem.as_deref().unwrap_or("Document"), ext);
     std::fs::write(&library, bytes).ok()?;
     if let Some(uri) = uri {
@@ -400,7 +407,7 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
 fn sanitize_stem(s: &str) -> String {
     s.chars()
         .map(|c| {
-            if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ') {
+            if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ' | '(' | ')') {
                 c
             } else {
                 '_'

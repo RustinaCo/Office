@@ -289,7 +289,7 @@ fn android_pick_save(suggested: &str) -> Option<String> {
 fn sanitize_stem(s: &str) -> String {
     s.chars()
         .map(|c| {
-            if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ') {
+            if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ' | '(' | ')') {
                 c
             } else {
                 '_'
@@ -483,30 +483,36 @@ impl eframe::App for GridAndroidApp {
 
 #[cfg(target_os = "android")]
 impl GridAndroidApp {
-    /// Poll for inbound VIEW / SEND files even when the activity receives a new intent.
-    fn poll_inbound(&mut self) {
-        if let Some((name, saf_uri, bytes)) = bridge::inbound_share() {
-            gridcraft_ui_egui::start::dismiss();
-            let Some(dir) = LIB_DIR.get() else { return };
-            std::fs::create_dir_all(dir).ok();
-            let stem = Path::new(&name)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .map(sanitize_stem)
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "Book1".to_string());
-            let ext = Path::new(&name)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("xlsx");
-            let library = unique_path(dir, &stem, ext);
-            if std::fs::write(&library, &bytes).is_ok() {
-                if let Some(uri) = saf_uri {
+    /// Opens the app's own copy of a file the phone handed over; every save of it goes on to `uri`.
+    fn open_handed(&mut self, name: &str, uri: Option<String>, bytes: &[u8]) {
+        let Some(dir) = LIB_DIR.get() else { return };
+        std::fs::create_dir_all(dir).ok();
+        // Opened again unchanged: the copy already here, not a "Budget (2)".
+        let known = saf_map().lock().unwrap_or_else(|e| e.into_inner()).iter()
+            .find(|(library, u)| Some(*u) == uri.as_ref() && std::fs::read(library).is_ok_and(|b| b == bytes))
+            .map(|(library, _)| library.clone());
+        let library = known.unwrap_or_else(|| {
+            let p = Path::new(name);
+            let stem = p.file_stem().and_then(|s| s.to_str()).map(sanitize_stem).filter(|s| !s.is_empty());
+            unique_path(dir, stem.as_deref().unwrap_or("Book1"), p.extension().and_then(|e| e.to_str()).unwrap_or("xlsx"))
+        });
+        match std::fs::write(&library, bytes) {
+            Ok(()) => {
+                if let Some(uri) = uri {
                     save_saf_mapping(&library, uri);
                 }
                 record_mtime(&library);
                 self.0.open_path(&library.to_string_lossy());
             }
+            Err(e) => self.0.message = Some(("Rustina Tables".into(), format!("Could not open {name}: {e}"))),
+        }
+    }
+
+    /// Poll for inbound VIEW / SEND files even when the activity receives a new intent.
+    fn poll_inbound(&mut self) {
+        if let Some((name, saf_uri, bytes)) = bridge::inbound_share() {
+            gridcraft_ui_egui::start::dismiss();
+            self.open_handed(&name, saf_uri, &bytes);
         }
     }
 
@@ -784,34 +790,7 @@ impl GridAndroidApp {
                 }
                 _ => {}
             }
-            let Some(dir) = LIB_DIR.get() else { return };
-            std::fs::create_dir_all(dir).ok();
-            let stem = Path::new(&name)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .map(sanitize_stem)
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "Book1".to_string());
-            let ext = Path::new(&name)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("xlsx");
-            let library = unique_path(dir, &stem, ext);
-            match std::fs::write(&library, &bytes) {
-                Ok(()) => {
-                    if let Some(uri) = saf_uri {
-                        save_saf_mapping(&library, uri);
-                    }
-                    record_mtime(&library);
-                    self.0.open_path(&library.to_string_lossy());
-                }
-                Err(e) => {
-                    self.0.message = Some((
-                        "Rustina Tables".into(),
-                        format!("Could not open {name}: {e}"),
-                    ));
-                }
-            }
+            self.open_handed(&name, saf_uri, &bytes);
             return;
         }
         if let Some((uri, chosen)) = bridge::take_create_uri() {
@@ -827,7 +806,10 @@ impl GridAndroidApp {
                             let library = self.renamed(library, &chosen);
                             save_saf_mapping(&library, uri);
                             record_mtime(&library);
-                            self.0.note_recent(&library.to_string_lossy());
+                            // An exported PDF or web page is not a workbook to go on with.
+                            if self.0.session.active().is_some_and(|d| d.path.as_deref() == Some(library.to_string_lossy().as_ref())) {
+                                self.0.note_recent(&library.to_string_lossy());
+                            }
                         }
                     }
                     _ => {

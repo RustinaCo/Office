@@ -430,7 +430,7 @@ fn open_mimes(filters: &[FileFilter], purpose: &str) -> String {
 fn sanitize_stem(s: &str) -> String {
     s.chars()
         .map(|c| {
-            if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ') {
+            if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ' | '(' | ')') {
                 c
             } else {
                 '_'
