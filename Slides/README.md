@@ -6,7 +6,7 @@
 
 [← Rustina Office](../README.md) · [English](README.md) · [فارسی](#فارسی)
 
-![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%7C%20v7a%20%7C%20x86__64%20%7C%20x86%20%7C%20Universal)-3ddc84?style=flat-square&logo=android&logoColor=white)
+![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 ![Status: beta](https://img.shields.io/badge/status-beta-3b82f6?style=flat-square)
 
@@ -92,7 +92,7 @@ font yourself and it stays in the font list.
 
 ## Notes worth knowing
 
-- **Android 7.0 (API 24) through Android 15+** — builds available for `arm64-v8a` (recommended), `armeabi-v7a`, `universal`, `x86_64`, and `x86`. Signed for sideloading; no Play Store or internet permissions required.
+- **Android 7.0 (API 24) through Android 15+** — ready builds for `arm64-v8a` (recommended), `armeabi-v7a` and `universal`. Signed for sideloading; no Play Store or internet permissions required.
 - **Beta.** Slide editing, presenting with touch swipe & pinch-zoom, and `.pptx` round-tripping are ready to use; save early and report any edge cases.
 - **The app only sees the files you hand it** through Android's file picker — including cloud
   providers (Google Drive, OneDrive, Dropbox, Nextcloud, a NAS…), so a deck in your laptop's synced
@@ -146,7 +146,7 @@ implementation, not affiliated with or endorsed by Microsoft.
 - با صفحهٔ آغاز باز می‌شود: فایل تازه، باز کردن، تنظیمات و فایل‌های اخیر. همهٔ ابزارها در یک ردیف‌اند که با انگشت می‌کشید و دکمهٔ گوشه آن را جمع و باز می‌کند. **Back** اول صفحه‌کلید را می‌بندد و برای تغییر ذخیره‌نشده می‌پرسد.
 - قالب‌های آماده، طرح‌های اورجینال و متفاوت‌اند؛ هیچ قالب یا آیکن مایکروسافتی کپی نشده است.
 - **ذخیرهٔ خودکار** پس از اولین ذخیره کار می‌کند و ۲۲ فونت فارسی/عربی همراه برنامه است.
-- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در ۵ نسخهٔ مختلف (`arm64-v8a` پیشنهادی).
+- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در نسخه‌های `arm64-v8a` (پیشنهادی)، `armeabi-v7a` و `universal`.
 
 با تشکر از **تیم ArtCraft** سازندگان متن‌باز DeckCraft. مجوز MIT.
 

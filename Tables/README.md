@@ -6,7 +6,7 @@
 
 [← Rustina Office](../README.md) · [English](README.md) · [فارسی](#فارسی)
 
-![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%7C%20v7a%20%7C%20x86__64%20%7C%20x86%20%7C%20Universal)-3ddc84?style=flat-square&logo=android&logoColor=white)
+![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
 </div>
@@ -84,7 +84,7 @@ font list.
 
 ## Notes worth knowing
 
-- **Android 7.0 (API 24) through Android 15+** — builds available for `arm64-v8a` (recommended), `armeabi-v7a`, `universal`, `x86_64`, and `x86`. Signed for sideloading; no Play Store or internet permissions required.
+- **Android 7.0 (API 24) through Android 15+** — ready builds for `arm64-v8a` (recommended), `armeabi-v7a` and `universal`. Signed for sideloading; no Play Store or internet permissions required.
 - **The app only sees the files you hand it** through Android's file picker — which includes cloud
   providers (Google Drive, OneDrive, Dropbox, Nextcloud, a NAS…), so a workbook that lives in your
   laptop's synced folder can be opened and saved from anywhere.
@@ -138,7 +138,7 @@ implementation, not affiliated with or endorsed by Microsoft.
 - **Back** اندروید اول کیبورد، بعد صفحه، و در صورت تغییر ذخیره‌نشده **ذخیره / ذخیره نکن / لغو**.
 - **ذخیرهٔ خودکار** پس از اولین ذخیره واقعاً کار می‌کند و فایل اصلی را هم به‌روز می‌کند.
 - ۲۲ فونت فارسی/عربی با مجوز باز همراه برنامه؛ فونت‌های تجاری را با **افزودن فونت…** خودت اضافه کن.
-- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در ۵ نسخهٔ مختلف (`arm64-v8a` پیشنهادی).
+- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در نسخه‌های `arm64-v8a` (پیشنهادی)، `armeabi-v7a` و `universal`.
 
 با تشکر از **تیم ArtCraft** سازندگان متن‌باز GridCraft. مجوز MIT.
 

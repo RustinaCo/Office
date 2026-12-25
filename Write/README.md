@@ -6,7 +6,7 @@
 
 [← Rustina Office](../README.md) · [English](README.md) · [فارسی](#فارسی)
 
-![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B%20(arm64%20%7C%20v7a%20%7C%20x86__64%20%7C%20x86%20%7C%20Universal)-3ddc84?style=flat-square&logo=android&logoColor=white)
+![Platform: Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
 </div>
@@ -82,7 +82,7 @@ bundled — they are not open-licensed. If you own one, install the font on the 
 
 ## Notes worth knowing
 
-- **Android 7.0 (API 24) through Android 15+** — builds available for `arm64-v8a` (recommended), `armeabi-v7a`, `universal`, `x86_64`, and `x86`. Signed for sideloading; no Play Store or internet permissions required.
+- **Android 7.0 (API 24) through Android 15+** — ready builds for `arm64-v8a` (recommended), `armeabi-v7a` and `universal`. Signed for sideloading; no Play Store or internet permissions required.
 - **The app only sees the files you hand it.** It asks for nothing until you open or save a file, and
   it never touches the rest of your storage.
 - **It keeps a copy of what you save** in its own private folder. That is what makes AutoSave possible
@@ -137,7 +137,7 @@ implementation, not affiliated with or endorsed by Microsoft.
 - **Back** اندروید اول کیبورد، بعد صفحهٔ رویی، و داخل سند اگر تغییر ذخیره‌نشده باشد **ذخیره / ذخیره نکن / لغو** می‌پرسد.
 - **ذخیرهٔ خودکار** پس از اولین ذخیره فعال می‌شود و فایل اصلی انتخاب‌شده را هم به‌روز نگه می‌دارد.
 - ۲۲ خانوادهٔ فونت فارسی/عربی با مجوز باز همراه برنامه است؛ فونت‌های تجاری مثل B Nazanin و B Titr را خودت با **افزودن فونت…** اضافه کن — همیشه نصب می‌ماند.
-- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در نسخه‌های سبک `arm64-v8a` (پیشنهادی)، `armeabi-v7a`، `Universal`، `x86_64` و `x86`.
+- سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در نسخه‌های `arm64-v8a` (پیشنهادی)، `armeabi-v7a` و `universal`.
 
 با تشکر از **تیم ArtCraft** سازندگان متن‌باز WordCraft. مجوز MIT.
 
