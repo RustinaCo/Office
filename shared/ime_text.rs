@@ -54,16 +54,19 @@ pub struct Gate {
     owner: Option<egui::Id>,
     shut: bool,
     tapped: Option<(egui::Pos2, f64)>,
+    /// Until then taps belong to the one that opened the text's list.
+    quiet: f64,
 }
 
 impl Gate {
     pub const fn new() -> Self {
-        Gate { owner: None, shut: false, tapped: None }
+        Gate { owner: None, shut: false, tapped: None, quiet: 0.0 }
     }
 
     /// `field` is the focused text and its place, `tap` this pass's tap, `closed` that the user has
-    /// just closed the keyboard.
-    pub fn wants(&mut self, field: Option<(egui::Id, egui::Rect)>, tap: Option<egui::Pos2>, closed: bool, now: f64) -> bool {
+    /// just closed the keyboard. A text whose tap opens a `list` (the font box) leaves the room to it; the next tap
+    /// on the text is for typing.
+    pub fn wants(&mut self, field: Option<(egui::Id, egui::Rect)>, tap: Option<egui::Pos2>, closed: bool, list: bool, now: f64) -> bool {
         if let Some(tap) = tap {
             self.tapped = Some((tap, now));
         }
@@ -71,9 +74,12 @@ impl Gate {
         self.shut |= closed;
         let Some((owner, place)) = field else { return false };
         if self.owner.replace(owner) != Some(owner) {
-            self.shut = closed || !self.tapped.is_some_and(|(at, when)| now - when <= 0.6 && place.contains(at));
+            if list {
+                self.quiet = now + 0.3;
+            }
+            self.shut = closed || list || !self.tapped.is_some_and(|(at, when)| now - when <= 0.6 && place.contains(at));
         }
-        if !closed && tap.is_some_and(|tap| place.contains(tap)) {
+        if !closed && now >= self.quiet && tap.is_some_and(|tap| place.contains(tap)) {
             self.shut = false;
         }
         !self.shut
@@ -101,15 +107,18 @@ mod tests {
         let (page, dialog) = (Some((egui::Id::NULL, place)), Some((egui::Id::NULL.with(1), place)));
         let (on, off) = (Some(egui::pos2(5.0, 5.0)), Some(egui::pos2(50.0, 5.0)));
         let mut gate = Gate::new();
-        assert!(!gate.wants(page, None, false, 1.0), "focused by the app");
-        assert!(!gate.wants(None, off, false, 1.5) && !gate.wants(page, None, false, 1.6), "a button took the focus and gave it back");
-        assert!(gate.wants(page, on, false, 2.0));
-        assert!(!gate.wants(None, off, false, 2.5) && gate.wants(page, None, false, 2.6), "still open after a button");
-        assert!(!gate.wants(page, None, true, 3.0) && !gate.wants(page, off, false, 9.0), "closed by the user");
-        assert!(gate.wants(page, on, false, 11.0));
-        assert!(!gate.wants(None, off, false, 12.0));
-        assert!(!gate.wants(dialog, None, false, 12.1), "a tap opened a dialog that focuses its field");
-        assert!(gate.wants(dialog, on, false, 13.0));
-        assert!(!gate.wants(None, None, true, 14.0) && !gate.wants(dialog, None, false, 14.1), "closed while the focus was away");
+        assert!(!gate.wants(page, None, false, false, 1.0), "focused by the app");
+        assert!(!gate.wants(None, off, false, false, 1.5) && !gate.wants(page, None, false, false, 1.6), "a button took the focus and gave it back");
+        assert!(gate.wants(page, on, false, false, 2.0));
+        assert!(!gate.wants(None, off, false, false, 2.5) && gate.wants(page, None, false, false, 2.6), "still open after a button");
+        assert!(!gate.wants(page, None, true, false, 3.0) && !gate.wants(page, off, false, false, 9.0), "closed by the user");
+        assert!(gate.wants(page, on, false, false, 11.0));
+        assert!(!gate.wants(None, off, false, false, 12.0));
+        assert!(!gate.wants(dialog, None, false, false, 12.1), "a tap opened a dialog that focuses its field");
+        assert!(gate.wants(dialog, on, false, false, 13.0));
+        assert!(!gate.wants(None, None, true, false, 14.0) && !gate.wants(dialog, None, false, false, 14.1), "closed while the focus was away");
+        let font = Some((egui::Id::NULL.with(2), place));
+        assert!(!gate.wants(font, None, false, true, 20.0) && !gate.wants(font, on, false, true, 20.02), "its tap opened a list");
+        assert!(gate.wants(font, on, false, true, 21.0), "tapped again, to type");
     }
 }

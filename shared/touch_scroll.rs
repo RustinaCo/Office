@@ -23,10 +23,19 @@ pub fn axis_at(ctx: &egui::Context, pos: Pos2, row: Option<Rect>, covered: bool)
     }
 }
 
+/// Whether a menu or a list hangs open over the window.
+#[allow(dead_code, reason = "Tables' lists take no focus")]
+pub fn list_open(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|layer| layer.order == egui::Order::Foreground))
+}
+
 /// Farther than this, in points, the finger slides instead of pressing.
 const SLOP: f32 = 8.0;
 /// Points per second under which a flick has ended.
 const STILL: f32 = 25.0;
+/// Seconds a finger rests before it presses. Menus open on the press, as a mouse wants them to, so a press sent at
+/// once would open the one a slide happens to start on.
+const REST: f64 = 0.25;
 
 #[derive(Clone, Copy)]
 struct Slide {
@@ -34,13 +43,21 @@ struct Slide {
     finger: Option<TouchId>,
     start: Pos2,
     at: Pos2,
-    /// Past the slop: the press was taken back.
+    /// The press is kept back until the finger lifts or rests.
+    held: bool,
+    /// Past the slop: the finger scrolls and presses nothing.
     on: bool,
     speed: f32,
     time: f64,
 }
 
 static SLIDE: Mutex<Option<Slide>> = Mutex::new(None);
+/// Where a tap's finger lifted: its release waits a pass, since a menu opens only while the button is seen down.
+static LIFTED: Mutex<Option<Pos2>> = Mutex::new(None);
+
+fn button(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }
+}
 
 impl Axis {
     fn of(self, v: egui::Vec2) -> f32 {
@@ -59,14 +76,21 @@ pub fn feed(raw: &mut RawInput, axis_at: impl Fn(Pos2) -> Option<Axis>) -> bool 
     let mut slot = SLIDE.lock().unwrap_or_else(|e| e.into_inner());
     let now = raw.time.unwrap_or(0.0);
     let mut out = Vec::with_capacity(raw.events.len());
+    let mut lifted = LIFTED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(pos) = lifted.take() {
+        out.extend([button(pos, false), Event::PointerGone]);
+    }
     for event in raw.events.drain(..) {
         match &event {
             Event::Touch { id, phase: TouchPhase::Start, pos, .. } => {
                 // A second finger, or a new one during a flick, ends the slide.
                 let alone = slot.is_none_or(|s| s.finger.is_none());
+                if let Some(pos) = lifted.take() {
+                    out.push(button(pos, false));
+                }
                 *slot = axis_at(*pos)
                     .filter(|_| alone)
-                    .map(|axis| Slide { axis, finger: Some(*id), start: *pos, at: *pos, on: false, speed: 0.0, time: now });
+                    .map(|axis| Slide { axis, finger: Some(*id), start: *pos, at: *pos, held: true, on: false, speed: 0.0, time: now });
             }
             Event::Touch { id, phase: TouchPhase::Move, pos, .. } => {
                 if let Some(s) = slot.as_mut().filter(|s| s.finger == Some(*id)) {
@@ -74,14 +98,18 @@ pub fn feed(raw: &mut RawInput, axis_at: impl Fn(Pos2) -> Option<Axis>) -> bool 
                     let along = s.axis.of(moved).abs();
                     if !s.on && along > SLOP && along >= moved.length() * 0.7 {
                         s.on = true;
-                        // Take the press back: let go of it where nothing is.
-                        let away = pos2_away();
-                        out.push(Event::PointerMoved(away));
-                        out.push(Event::PointerButton { pos: away, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+                        if !std::mem::take(&mut s.held) {
+                            // Take the press back: let go of it where nothing is.
+                            let away = pos2_away();
+                            out.extend([Event::PointerMoved(away), button(away, false)]);
+                        }
                         out.push(Event::PointerMoved(s.start));
                     }
                     if !s.on && moved.length() > 2.0 * SLOP {
                         // Across the axis: a slider's or a text selection's own drag.
+                        if s.held {
+                            out.push(button(s.start, true));
+                        }
                         *slot = None;
                     } else if s.on {
                         let d = s.axis.of(*pos - s.at);
@@ -92,7 +120,7 @@ pub fn feed(raw: &mut RawInput, axis_at: impl Fn(Pos2) -> Option<Axis>) -> bool 
                     }
                 }
             }
-            Event::Touch { id, phase: TouchPhase::End | TouchPhase::Cancel, .. } => {
+            Event::Touch { id, phase: phase @ (TouchPhase::End | TouchPhase::Cancel), pos, .. } => {
                 if let Some(s) = slot.as_mut().filter(|s| s.finger == Some(*id)) {
                     if s.on {
                         s.finger = None;
@@ -101,15 +129,25 @@ pub fn feed(raw: &mut RawInput, axis_at: impl Fn(Pos2) -> Option<Axis>) -> bool 
                         }
                         s.time = now;
                     } else {
+                        if s.held && *phase == TouchPhase::End {
+                            out.push(button(s.start, true));
+                            *lifted = Some(*pos);
+                        }
                         *slot = None;
                     }
                 }
             }
+            Event::PointerButton { pressed: true, .. } if slot.is_some_and(|s| s.held) => continue,
+            Event::PointerButton { pressed: false, .. } | Event::PointerGone if lifted.is_some() => continue,
             // The pointer stays put over the row while it scrolls, and its button is already up.
             Event::PointerMoved(_) | Event::PointerButton { .. } | Event::PointerGone if slot.is_some_and(|s| s.on) => continue,
             _ => {}
         }
         out.push(event);
+    }
+    if let Some(s) = slot.as_mut().filter(|s| s.held && now - s.time > REST) {
+        s.held = false;
+        out.push(button(s.start, true));
     }
     if let Some(s) = slot.as_mut().filter(|s| s.on && s.finger.is_none()) {
         let dt = ((now - s.time) as f32).clamp(0.0, 0.05);
@@ -123,7 +161,7 @@ pub fn feed(raw: &mut RawInput, axis_at: impl Fn(Pos2) -> Option<Axis>) -> bool 
         }
     }
     raw.events = out;
-    slot.is_some_and(|s| s.on)
+    lifted.is_some() || slot.is_some_and(|s| s.on || s.held)
 }
 
 fn pos2_away() -> Pos2 {
@@ -150,23 +188,42 @@ mod tests {
         raw.events.iter().map(|e| if let Event::MouseWheel { delta, .. } = e { delta.x } else { 0.0 }).sum()
     }
 
+    fn presses(raw: &RawInput) -> Vec<bool> {
+        raw.events.iter().filter_map(|e| if let Event::PointerButton { pressed, .. } = e { Some(*pressed) } else { None }).collect()
+    }
+
     /// One test: the slide is one static.
     #[test]
     fn a_slide_scrolls_a_tap_still_presses_and_a_flick_ends() {
         let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(400.0, 100.0));
         let row = |pos: Pos2| area.contains(pos).then_some(Axis::X);
-        // A tap passes through untouched.
-        for (phase, time) in [(TouchPhase::Start, 0.0), (TouchPhase::End, 0.05)] {
-            let mut raw = touch(phase, 200.0, time);
-            let before = raw.events.len();
-            assert!(!feed(&mut raw, row) && raw.events.len() == before);
+        let run = |mut raw: RawInput| {
+            let again = feed(&mut raw, row);
+            (again, presses(&raw), scrolled(&raw))
+        };
+        let idle = |time| RawInput { time: Some(time), ..Default::default() };
+        // A tap presses when the finger lifts, and lets go a pass later.
+        assert_eq!(run(touch(TouchPhase::Start, 200.0, 0.0)), (true, vec![], 0.0));
+        assert_eq!(run(touch(TouchPhase::End, 200.0, 0.05)), (true, vec![true], 0.0));
+        assert_eq!(run(idle(0.066)), (false, vec![false], 0.0));
+        // A resting finger presses where it is; a slide after that takes the press back.
+        assert_eq!(run(touch(TouchPhase::Start, 200.0, 0.2)), (true, vec![], 0.0));
+        assert_eq!(run(idle(0.5)), (false, vec![true], 0.0));
+        assert_eq!(run(touch(TouchPhase::Move, 170.0, 0.52)), (true, vec![false], -30.0));
+        assert_eq!(run(touch(TouchPhase::End, 170.0, 0.9)), (false, vec![], 0.0));
+        // Across the row, the drag is the control's own, from where it began.
+        assert_eq!(run(touch(TouchPhase::Start, 200.0, 0.95)), (true, vec![], 0.0));
+        let mut across = touch(TouchPhase::Move, 200.0, 0.96);
+        for e in &mut across.events {
+            if let Event::Touch { pos, .. } | Event::PointerMoved(pos) = e {
+                pos.y += 30.0;
+            }
         }
-        // A slide takes the press back, then scrolls with the finger.
-        feed(&mut touch(TouchPhase::Start, 200.0, 1.0), row);
-        let mut raw = touch(TouchPhase::Move, 170.0, 1.016);
-        assert!(feed(&mut raw, row));
-        assert_eq!(scrolled(&raw), -30.0);
-        assert!(raw.events.iter().any(|e| matches!(e, Event::PointerButton { pressed: false, pos, .. } if pos.x < 0.0)));
+        assert_eq!(run(across), (false, vec![true], 0.0));
+        assert_eq!(run(touch(TouchPhase::End, 200.0, 0.97)), (false, vec![false], 0.0));
+        // A slide presses nothing and scrolls with the finger.
+        assert_eq!(run(touch(TouchPhase::Start, 200.0, 1.0)), (true, vec![], 0.0));
+        assert_eq!(run(touch(TouchPhase::Move, 170.0, 1.016)), (true, vec![], -30.0));
         // The flick goes on, slower and slower, and ends.
         let mut raw = touch(TouchPhase::End, 170.0, 1.03);
         assert!(feed(&mut raw, row) && !raw.events.iter().any(|e| matches!(e, Event::PointerButton { .. })));

@@ -704,7 +704,7 @@ impl DeckAndroidApp {
         let wanted = GATE
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .wants(field, tap, closed, now);
+            .wants(field, tap, closed, touch_scroll::list_open(ctx), now);
         if wanted && !OVERLAY.load(Ordering::SeqCst) {
             bridge::ime_focus("");
             *IME_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = String::new();

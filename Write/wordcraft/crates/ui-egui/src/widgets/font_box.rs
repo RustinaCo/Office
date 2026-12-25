@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use craft::font_manager::Catalog;
-use craft::font_manager::picker::{FontPicker, FontPickerKind, FontPickerOutput, FontPickerSettings, MissingAdvice};
+use craft::font_manager::picker::{FontPicker, FontPickerKind, FontPickerOutput, FontPickerSettings, MissingAdvice, NameClick};
 use craft::ui::contract::{Bind, Show as _};
 use craft::ui::runtime::env::Label;
 use egui::Ui;
@@ -79,6 +79,8 @@ pub fn font_picker<'a>(
     shown_as: Option<&'a str>,
 ) -> FontPicker<'a> {
     let picker = FontPicker::new(label, family, catalog).kind(FontPickerKind::Plain).settings(settings).actions(actions);
+    // A finger opens the list anywhere on the box, not only on its small arrow.
+    let picker = if cfg!(target_os = "android") { picker.name_click(NameClick::OpensList) } else { picker };
     let picker = if actions.is_empty() { picker } else { picker.advice(MissingAdvice::AddFont) };
     match shown_as {
         Some(face) => picker.shown_as(face),

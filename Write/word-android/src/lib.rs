@@ -695,7 +695,7 @@ impl WordAndroidApp {
         let wanted = GATE
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .wants(field, tap, closed, now);
+            .wants(field, tap, closed, touch_scroll::list_open(ctx), now);
         if wanted && !OVERLAY.load(Ordering::SeqCst) {
             // Seed surrounding text context when collapsed at paragraph end so
             // Gboard Persian ZWNJ/autocorrect and backspace work naturally.
