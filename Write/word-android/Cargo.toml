@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 # Same engine + UI crates as the desktop app, by path (upstream clone untouched).
 wordcraft-engine = { path = "../wordcraft/crates/engine" }
+wordcraft-fonts = { path = "../wordcraft/crates/fonts" }
 wordcraft-ui-egui = { path = "../wordcraft/crates/ui-egui" }
 craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", default-features = false, features = ["ui", "platform", "settings", "window"] }
 # Pinned to the exact versions the upstream workspace uses (see wordcraft/Cargo.lock).

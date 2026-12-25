@@ -1016,6 +1016,8 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if let Some(home) = app.internal_data_path() {
         unsafe { std::env::set_var("HOME", &home) };
         fonts::install();
+        // The font lists read the catalog, which knows no folders of its own on Android.
+        deckcraft_ui_egui::ribbon::fonts::catalog().set_app_dirs(vec![home.join(".fonts")]);
     }
     let lib = app
         .external_data_path()

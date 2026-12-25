@@ -536,6 +536,13 @@ impl WordAndroidApp {
 
         let services = Services {
             intake: Some(intake),
+            refresh_user_fonts: Some(Box::new({
+                let ctx = ctx.clone();
+                move || {
+                    craft::font_manager::Catalog::global().rescan();
+                    ctx.request_repaint();
+                }
+            })),
             ..Services::default()
         };
 
@@ -966,6 +973,11 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     if let Some(home) = app.internal_data_path() {
         unsafe { std::env::set_var("HOME", &home) };
         fonts::install();
+        // The font lists read the catalog, which knows no folders of its own on Android. Fonts the
+        // user adds are kept in the second folder.
+        let added = home.join("fonts");
+        wordcraft_fonts::FontDb::global().load_user_fonts(&added);
+        craft::font_manager::Catalog::global().set_app_dirs(vec![home.join(".fonts"), added]);
     }
     let lib = app
         .external_data_path()
