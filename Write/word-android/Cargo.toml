@@ -99,10 +99,6 @@ mime_type = "text/plain"
 scheme = "content"
 mime_type = "text/markdown"
 
-[[package.metadata.android.application.activity.intent_filter.data]]
-scheme = "file"
-mime_type = "*/*"
-
 [[package.metadata.android.application.activity.intent_filter]]
 actions = ["android.intent.action.SEND"]
 categories = ["android.intent.category.DEFAULT"]

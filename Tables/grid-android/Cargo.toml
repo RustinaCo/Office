@@ -97,10 +97,6 @@ mime_type = "text/csv"
 scheme = "content"
 mime_type = "text/comma-separated-values"
 
-[[package.metadata.android.application.activity.intent_filter.data]]
-scheme = "file"
-mime_type = "*/*"
-
 [[package.metadata.android.application.activity.intent_filter]]
 actions = ["android.intent.action.SEND"]
 categories = ["android.intent.category.DEFAULT"]

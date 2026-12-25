@@ -87,9 +87,6 @@ mime_type = "application/vnd.openxmlformats-officedocument.presentationml.templa
 mime_type = "application/vnd.ms-powerpoint"
 
 [[package.metadata.android.application.activity.intent_filter.data]]
-mime_type = "application/zip"
-
-[[package.metadata.android.application.activity.intent_filter.data]]
 mime_type = "application/octet-stream"
 
 [[package.metadata.android.application.activity.intent_filter.data]]
