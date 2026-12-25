@@ -21,21 +21,14 @@ format, so your workbooks are the same files you use on the computer.
 > The Android app is *Rustina Tables*, package `com.rustina.office.tables`; the source is
 > `gridcraft/` and its Android shell `grid-android/`.
 
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/grid.png" width="200"><br><sub>Editing a sheet</sub></td>
-    <td align="center"><img src="screenshots/new-workbook.png" width="200"><br><sub>New workbook</sub></td>
-    <td align="center"><img src="screenshots/options.png" width="200"><br><sub>Options</sub></td>
-    <td align="center"><img src="screenshots/about.png" width="200"><br><sub>About</sub></td>
-  </tr>
-</table>
-
-The **File page** the app opens on is the same on all three apps and is shown in the
-[Rustina Office README](../README.md).
+<p align="center">
+  <img src="screenshots/portrait.png" height="420" alt="Rustina Tables in portrait">&nbsp;
+  <img src="screenshots/landscape.png" width="520" alt="Rustina Tables in landscape">
+</p>
 
 **Bug reports & feedback** — hit a bug? [Open an issue](https://github.com/RustinaCo/Office/issues) with what you did, your phone model and your Android version, and it gets fixed quickly.
 
-**Download (`v1.4.0`):** [Rustina Tables `arm64-v8a` *(Recommended)*](https://github.com/RustinaCo/Office/releases/download/v1.4.0/Rustina-Tables-arm64-v8a.apk) · [All Architectures (`v7a` / `Universal` / `x86_64` / `x86`)](https://github.com/RustinaCo/Office/releases/tag/v1.4.0) — Android 7.0 (API 24) through Android 15+. Or build it yourself ([below](#building)).
+**Download:** get Rustina Tables from the [latest release](https://github.com/RustinaCo/Office/releases/latest). Most phones need `arm64-v8a`; `universal` runs on every ARM phone. Android 7.0 and up. Or build it yourself ([below](#building)).
 
 ## What it does
 
@@ -58,11 +51,11 @@ The **File page** the app opens on is the same on all three apps and is shown in
 
 ## On a phone
 
-- **It opens on File.** A full-screen list of destinations — Home, New, Open, Info, Save, Save As,
-  Print, Export, About, Options — the same list on the app's first screen and when you tap **File**
-  from the workbook. Tap one for its own full-screen page; **Back** returns to the list. On the list
-  itself **Back** is shown whenever there is a workbook behind it to step into; on the app's first
-  screen it is not, and Back there leaves the app. Close is Android's Back, so there is no Close row.
+- **It opens on a first screen** with New, Open, Settings and your recent files. **File** in the workbook lists
+  Home, New, Open, Info, Save, Save As, Print and Export; each opens full screen and **Back** returns to
+  the list.
+- **Every tool in one row** you swipe sideways. The button in the top corner folds the ribbon away and
+  brings it back; in landscape the tools move to slim rails at the sides.
 - **Android's Back button.** It closes the keyboard first, then the topmost page or dialog. In the
   workbook, if there is unsaved work it asks **Save / Don't Save / Cancel** — the same question the
   desktop app asks when you close a workbook — and after it is closed you land on the File page.
@@ -105,7 +98,7 @@ font list.
 ## Building
 
 ```bash
-cargo install cargo-apk
+cargo install cargo-apk2 --locked
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 
 cd grid-android
@@ -124,7 +117,7 @@ The APK lands in `grid-android/target/release/apk/`. Package `com.rustina.office
 ## Credits and license
 
 Rustina Tables is the [ArtCraft team](https://getartcraft.com/)'s open-source **GridCraft** — engine,
-calculation engine, XLSX support and 99% of everything above — with the Android shell, touch gestures,
+calculation engine, XLSX support and nearly everything above — with the Android shell, touch gestures,
 and tablet desktop mode added here. Thank you, ArtCraft. MIT OR Apache-2.0; the licence texts are in
 `gridcraft/`, and [`../CREDITS.md`](../CREDITS.md) has the full story. Fonts are OFL, listed in
 `fonts/ATTRIBUTION.md`.
@@ -141,7 +134,7 @@ implementation, not affiliated with or endorsed by Microsoft.
 
 - فایل‌های `xlsx`، `xlsm`، `csv` و `tsv` را باز و ذخیره می‌کند (`xls` و `ods` فقط خواندن و ایمپورت) و خروجی `pdf` می‌سازد.
 - بیش از ۵۰۰ تابع، آرایه‌های پویا، جدول، PivotTable، ۱۷ نوع نمودار، قالب‌بندی شرطی، Fill Handle لمسی و دکمهٔ تغییر حالت پیمایش/انتخاب محدوده در نوار پایین.
-- روی گوشی با **File** باز می‌شود؛ هر مقصد صفحهٔ خودش را دارد و **Back** به لیست برمی‌گردد.
+- با صفحهٔ آغاز باز می‌شود: فایل تازه، باز کردن، تنظیمات و فایل‌های اخیر. همهٔ ابزارها در یک ردیف‌اند که با انگشت می‌کشید و دکمهٔ گوشه آن را جمع و باز می‌کند. **Back** اول صفحه‌کلید را می‌بندد و برای تغییر ذخیره‌نشده می‌پرسد.
 - **Back** اندروید اول کیبورد، بعد صفحه، و در صورت تغییر ذخیره‌نشده **ذخیره / ذخیره نکن / لغو**.
 - **ذخیرهٔ خودکار** پس از اولین ذخیره واقعاً کار می‌کند و فایل اصلی را هم به‌روز می‌کند.
 - ۲۲ فونت فارسی/عربی با مجوز باز همراه برنامه؛ فونت‌های تجاری را با **افزودن فونت…** خودت اضافه کن.

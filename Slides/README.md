@@ -23,13 +23,13 @@ PowerPoint `.pptx` files and presents them full screen with pinch-zoom and swipe
 > `deckcraft/` and its Android shell `deck-android/`.
 
 <p align="center">
-  <img src="screenshots/new-deck.png" width="240" alt="Rustina Slides — New presentation gallery"><br>
-  <sub>Template &amp; Theme Gallery</sub>
+  <img src="screenshots/portrait.png" height="420" alt="Rustina Slides in portrait">&nbsp;
+  <img src="screenshots/landscape.png" width="520" alt="Rustina Slides in landscape">
 </p>
 
 **Bug reports & feedback** — hit a bug? [Open an issue](https://github.com/RustinaCo/Office/issues) with what you did, your phone model and your Android version, and it gets fixed quickly.
 
-**Download (`v1.4.0`):** [Rustina Slides `arm64-v8a` *(Recommended)*](https://github.com/RustinaCo/Office/releases/download/v1.4.0/Rustina-Slides-arm64-v8a.apk) · [All Architectures (`v7a` / `Universal` / `x86_64` / `x86`)](https://github.com/RustinaCo/Office/releases/tag/v1.4.0) — Android 7.0 (API 24) through Android 15+. Or build it yourself ([below](#building)).
+**Download:** get Rustina Slides from the [latest release](https://github.com/RustinaCo/Office/releases/latest). Most phones need `arm64-v8a`; `universal` runs on every ARM phone. Android 7.0 and up. Or build it yourself ([below](#building)).
 
 ## What it does
 
@@ -52,12 +52,11 @@ PowerPoint `.pptx` files and presents them full screen with pinch-zoom and swipe
 
 ## On a phone
 
-- **It opens on File.** A full-screen list of destinations — Home, New, Open, Info, Save, Save As,
-  Print, Export, About, Options — the same list on the app's first screen and when you tap **File**
-  from the presentation. Tap one for its own full-screen page; **Back** returns to the list. On the
-  list itself **Back** is shown whenever there is a presentation behind it to step into; on the app's
-  first screen it is not, and Back there leaves the app. Close is Android's Back, and Account is
-  desktop-only here, so neither is a phone row.
+- **It opens on a first screen** with New, Open, Settings and your recent files. **File** in the presentation lists
+  Home, New, Open, Info, Save, Save As, Print and Export; each opens full screen and **Back** returns to
+  the list.
+- **Every tool in one row** you swipe sideways. The button in the top corner folds the ribbon away and
+  brings it back; in landscape the tools move to slim rails at the sides.
 - **The footer toggles the slide panel.** The first icon in the footer shows and hides the pane of
   all slides — tap it to fold the pane away and get the whole screen for the slide, tap it again to
   bring it back (the icon shows whether the pane is open). There is no floating button in the way of
@@ -107,7 +106,7 @@ font yourself and it stays in the font list.
 ## Building
 
 ```bash
-cargo install cargo-apk
+cargo install cargo-apk2 --locked
 rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
 
 cd deck-android
@@ -126,7 +125,7 @@ The APK lands in `deck-android/target/release/apk/`. Package `com.rustina.office
 ## Credits and license
 
 Rustina Slides is the [ArtCraft team](https://getartcraft.com/)'s open-source **DeckCraft** —
-engine, shape and theme code, PPTX support and 99% of everything above — with the Android shell, the
+engine, shape and theme code, PPTX support and nearly everything above — with the Android shell, the
 phone/tablet UX and touch slideshow mode added here. Thank you, ArtCraft. MIT OR Apache-2.0; the licence
 texts are in `deckcraft/`, and [`../CREDITS.md`](../CREDITS.md) has the full story. Fonts are OFL,
 listed in `fonts/ATTRIBUTION.md`.
@@ -144,7 +143,7 @@ implementation, not affiliated with or endorsed by Microsoft.
 - فایل‌های `pptx` و `deckcraft` را باز و ذخیره می‌کند (`ppt`/`ppsx`/`potx` هم پشتیبانی می‌شوند) و خروجی `pdf` (اسلاید، صفحهٔ یادداشت، جزوه) و تصویر (`png`/`jpg`) می‌سازد.
 - تم‌ها، چیدمان‌ها، ۱۵۰+ شکل، نمودار، جدول، تصویر، انتقال‌ها، انیمیشن‌ها و نمایش تمام‌صفحه با پشتیبانی از کشیدن انگشت (Swipe) و زوم دو انگشتی.
 - در گوشی به‌صورت عمودی پنل بندانگشتی اسلایدها به نوار جمع‌وجور پایین منتقل شده تا فضای ویرایش اسلاید بیشترین عرض را داشته باشد.
-- روی گوشی با **File** باز می‌شود؛ **Back** اول کیبورد را می‌بندد و در صورت تغییر ذخیره‌نشده **ذخیره / ذخیره نکن / لغو** می‌پرسد.
+- با صفحهٔ آغاز باز می‌شود: فایل تازه، باز کردن، تنظیمات و فایل‌های اخیر. همهٔ ابزارها در یک ردیف‌اند که با انگشت می‌کشید و دکمهٔ گوشه آن را جمع و باز می‌کند. **Back** اول صفحه‌کلید را می‌بندد و برای تغییر ذخیره‌نشده می‌پرسد.
 - قالب‌های آماده، طرح‌های اورجینال و متفاوت‌اند؛ هیچ قالب یا آیکن مایکروسافتی کپی نشده است.
 - **ذخیرهٔ خودکار** پس از اولین ذخیره کار می‌کند و ۲۲ فونت فارسی/عربی همراه برنامه است.
 - سازگار با **اندروید ۷.۰ (API 24) تا اندروید ۱۵+** در ۵ نسخهٔ مختلف (`arm64-v8a` پیشنهادی).
