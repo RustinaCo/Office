@@ -1,6 +1,6 @@
 //! Home ribbon controls over the registered command surface.
 
-use craft::font_manager::picker::{FontPicker, FontPickerKind, HostFontGroup, NameClick};
+use craft::font_manager::picker::{FontPicker, FontPickerKind, HostFontGroup, HostFontRow, NameClick};
 use craft::menu::ribbon::{RibbonGroup, RibbonRow};
 use craft::ui::buttons::{Arrangement, Button, IconButton, PopupMark, SplitButton, SplitMenu, ToggleButton};
 use craft::ui::contract::{Bind, Entry, Gap, PopupKind, Props, Show, ShowContainer, TooltipSpec, Trigger};
@@ -141,16 +141,21 @@ fn slides(app: &mut SlideApp, ui: &mut Ui) {
     });
 }
 
+/// The key of the font list's row that adds a font file.
+const ADD_FONT: &str = "\0add";
+
 fn font(app: &mut SlideApp, ui: &mut Ui, state: &Value) {
     Stack::new().gap(Gap::Tight).show(ui, |ui, _| {
         Row::new().gap(Gap::Tight).show(ui, |ui, _| {
             let family = state["font"].as_str().unwrap_or_default().to_owned();
             let theme = fonts::theme_font_rows(app);
-            let groups = [HostFontGroup::new(None, &theme)];
-            let mut actions = vec![Word::plain(tl!("Rescan Installed Fonts")).into()];
+            // First in the list: after some two hundred families nobody would find it.
+            let add = [HostFontRow::action(ADD_FONT, Word::plain("Add Font…"))];
+            let mut groups = vec![HostFontGroup::new(None, &theme)];
             if fonts::ADD_FONT.get().is_some() {
-                actions.push(Word::plain("Add Font from Phone…").into());
+                groups.insert(0, HostFontGroup::new(None, &add));
             }
+            let actions = [Word::plain(tl!("Rescan Installed Fonts")).into()];
             let picked = FontPicker::new(Word::plain(tl!("Font")), Bind::given(family), fonts::catalog())
                 .kind(FontPickerKind::Plain)
                 .name_click(NameClick::OpensList)
@@ -158,14 +163,15 @@ fn font(app: &mut SlideApp, ui: &mut Ui, state: &Value) {
                 .actions(&actions)
                 .enabled(commands::resolve(ui.ctx(), "format.font").enabled)
                 .show(ui);
-            if let Some(family) = picked.host_picked.as_ref().or(picked.picked.as_ref()).or_else(|| picked.edit.events.committed()) {
+            let add = picked.host_picked.as_deref() == Some(ADD_FONT);
+            if let Some(family) = picked.host_picked.as_ref().filter(|_| !add).or(picked.picked.as_ref()).or_else(|| picked.edit.events.committed()) {
                 let _ = app.run("format.font", json!({"family": family}));
             }
             // Actions have their own index: action 0 is Rescan even with two theme faces and many families.
             if picked.action == Some(0) {
                 let _ = app.run("font.rescan", json!({}));
             }
-            if picked.action == Some(1)
+            if add
                 && let Some(add) = fonts::ADD_FONT.get()
             {
                 add();

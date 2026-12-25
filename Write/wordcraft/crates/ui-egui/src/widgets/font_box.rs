@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use craft::font_manager::Catalog;
-use craft::font_manager::picker::{FontPicker, FontPickerKind, FontPickerOutput, FontPickerSettings, MissingAdvice, NameClick};
+use craft::font_manager::picker::{FontPicker, FontPickerKind, FontPickerOutput, FontPickerSettings, HostFontGroup, HostFontRow, MissingAdvice, NameClick};
 use craft::ui::contract::{Bind, Show as _};
 use craft::ui::runtime::env::Label;
 use egui::Ui;
@@ -117,10 +117,15 @@ pub fn font_box(ui: &mut Ui, app: &mut WordApp, label: impl Into<Label>, family:
     let rows = actions();
     let catalog = app.font_catalog();
     // PLAN: assumed `UiState::font_picker: FontPickerSettings`, replacing `recent_fonts` (app-hub).
-    let mut out = font_picker(label, family, &catalog, Bind::bound(&mut app.ui.font_picker), &rows, warning.as_deref()).show(ui);
+    // On a phone Add Font… comes first: the way down past every family is long.
+    let phone = cfg!(target_os = "android");
+    let add: Vec<HostFontRow> = rows.iter().take(usize::from(phone)).map(|row| HostFontRow::action("add", row.clone())).collect();
+    let groups = [HostFontGroup::new(None, &add)];
+    let picker = font_picker(label, family, &catalog, Bind::bound(&mut app.ui.font_picker), if phone { &[] } else { &rows }, warning.as_deref());
+    let mut out = if phone { picker.host(&groups) } else { picker }.show(ui);
     // The family binding may be a given value, which cannot be written; the pick carries the named face.
     name_picked_face(&mut out, &mut String::new(), &catalog);
-    if let Some(command) = out.action.and_then(action_command) {
+    if let Some(command) = out.action.or(out.host_picked.as_ref().map(|_| 0)).and_then(action_command) {
         let _ = app.run(command, json!({}));
     }
     out
