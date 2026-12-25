@@ -456,7 +456,8 @@ pub(crate) fn show_selection_ime(app: &mut crate::SlideApp, ui: &Ui, space: &Can
         let rect = screen_bounds(quad(deckcraft_geom::Rect::new(0.0, 0.0, x.w, x.h)).map(|p| space.view.to_screen(a * p)));
         Some((egui::Id::unique(("slide-selection-ime", st.uid, id.0)), st.revision, rect))
     });
-    let Some((owner, revision, rect)) = target else {
+    // On a touch screen this would raise the keyboard for every shape that is merely selected.
+    let Some((owner, revision, rect)) = target.filter(|_| !crate::is_touch_ui()) else {
         app.selection_ime.observe(viewport, None);
         return;
     };

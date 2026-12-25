@@ -147,7 +147,10 @@ fn font(app: &mut SlideApp, ui: &mut Ui, state: &Value) {
             let family = state["font"].as_str().unwrap_or_default().to_owned();
             let theme = fonts::theme_font_rows(app);
             let groups = [HostFontGroup::new(None, &theme)];
-            let actions = [Word::plain(tl!("Rescan Installed Fonts")).into()];
+            let mut actions = vec![Word::plain(tl!("Rescan Installed Fonts")).into()];
+            if fonts::ADD_FONT.get().is_some() {
+                actions.push(Word::plain("Add Font from Phone…").into());
+            }
             let picked = FontPicker::new(Word::plain(tl!("Font")), Bind::given(family), fonts::catalog())
                 .kind(FontPickerKind::Plain)
                 .name_click(NameClick::OpensList)
@@ -161,6 +164,11 @@ fn font(app: &mut SlideApp, ui: &mut Ui, state: &Value) {
             // Actions have their own index: action 0 is Rescan even with two theme faces and many families.
             if picked.action == Some(0) {
                 let _ = app.run("font.rescan", json!({}));
+            }
+            if picked.action == Some(1)
+                && let Some(add) = fonts::ADD_FONT.get()
+            {
+                add();
             }
             let presets: Vec<_> =
                 deckcraft_engine::cmd::format::SIZES.iter().map(|size| Entry::new(NumberPick::Number(*size), size.to_string())).collect();
@@ -337,9 +345,9 @@ fn paragraph(app: &mut SlideApp, ui: &mut Ui) {
                 .enabled(commands::resolve(ui.ctx(), "format.columns").enabled)
                 .show(ui);
             Menu::new(Word::plain(tl!("Columns"))).opened_by(&columns.response, Trigger::Click).show(ui, |ui, _| {
-                for (count, label) in [(1, "1 Column"), (2, "2 Columns"), (3, "3 Columns")] {
+                for count in [1u64, 2, 3] {
                     MenuItem::command(CommandRef::with_params("format.columns", json!({"count": count, "spacing": 18})))
-                        .label(Word::plain(tl!(label)))
+                        .label(crate::i18n::tn(count, "{n} Column", "{n} Columns"))
                         .show(ui);
                 }
                 MenuItem::command("format.columns").label(Word::plain(tl!("More Columns…"))).show(ui);

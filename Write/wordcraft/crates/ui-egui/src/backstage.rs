@@ -174,8 +174,12 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
     if !has_document && !works_without_document(&app.ui.backstage_page) {
         app.ui.backstage_page = "home".into();
     }
+    // A phone shows one panel at a time: the menu ("home"), or the picked page under a back bar.
+    let one_panel = crate::mobile() && !crate::is_tablet_ui();
     while let Some((command, _)) = cx.take_command::<BackstagePageCommand>() {
         match command {
+            // On a phone a page steps back to the menu, which its own Back then closes.
+            BackstagePageCommand::Back if one_panel && app.ui.backstage_page != "home" => app.ui.backstage_page = "home".into(),
             BackstagePageCommand::Back => {
                 let _ = app.run("ui.backstage", json!({"value": false}));
                 app.canvas.focus_page_after_pass();
@@ -195,7 +199,12 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
     let show_discord = app.ui.show_discord && !cfg!(target_os = "android");
     // The row starts at the reading start, so the side menu is at the right in a mirrored interface.
     let _ = Row::new().fill().show(ui, |ui, _| {
-        side_menu(ui, band, &current, has_document, show_discord, &choice);
+        if !one_panel || current == "home" {
+            side_menu(ui, band, &current, has_document, show_discord, one_panel, &choice);
+            if one_panel {
+                return;
+            }
+        }
         let print = current == "print";
         // Stacked rows' spacing between a page's controls, as production's (Browse… over Browse in WordCraft…).
         // The page stands on the window's background (production's `t.ribbon`, #f9f9f9 light), not the white panel,
@@ -204,6 +213,12 @@ pub(crate) fn show(ui: &mut Ui, cx: &mut BodyCx<'_>, app: &mut WordApp) {
         // The Print page fills the pane and scrolls its settings and its preview itself (#1156).
         if !print {
             body = body.scroll(Scroll::vertical());
+        }
+        if one_panel {
+            body = body.header(|ui, _| {
+                let back = Button::new(label("Back")).icon(IconId::new("railBack")).variant(Variant::GHOST);
+                let _ = back.command(BackstagePageCommand::Back).show(ui);
+            });
         }
         let _ = body.show(ui, |ui, _| {
             ui.add_space(page_band);
@@ -286,11 +301,11 @@ fn back_button(ui: &mut Ui) {
 /// The side menu: Back, one button per page (the page buttons are one inspected region, from which
 /// the keytips take their rects), then About and the community link unless the user turned the
 /// community button off, as the title bar's pill does.
-fn side_menu(ui: &mut Ui, band: f32, current: &str, has_document: bool, show_discord: bool, choice: &MenuChoice) {
+fn side_menu(ui: &mut Ui, band: f32, current: &str, has_document: bool, show_discord: bool, fill: bool, choice: &MenuChoice) {
     // At least the side menu's width and as tall as the window, About at its foot (production's 200 pt full-height
     // rail); its rows are the side menu place's (production's 38 pt rows of 14 pt names).
     let _ = Stack::new()
-        .sizing(Sizing::FillHeight)
+        .sizing(if fill { Sizing::Fill } else { Sizing::FillHeight })
         .least_width(LeastWidth::SideMenu)
         .surface(SurfaceKind::Brand)
         .label(label("File"))
@@ -320,7 +335,7 @@ fn side_menu(ui: &mut Ui, band: f32, current: &str, has_document: bool, show_dis
                     |overrides| {
                         overrides.values.set(ControlPlace::SideMenu);
                     },
-                    |ui| page_rows(ui, current, has_document),
+                    |ui| page_rows(ui, current, has_document, fill),
                 );
             });
         });
@@ -348,8 +363,9 @@ fn menu_button(name: &str, icon: IconId) -> Button<'static> {
 }
 
 /// The side menu's page rows, one full-width button per page.
-fn page_rows(ui: &mut Ui, current: &str, has_document: bool) {
-    for (id, name, icon) in PAGES {
+fn page_rows(ui: &mut Ui, current: &str, has_document: bool, phone: bool) {
+    // Home has nothing of its own on a phone: New and Open hold its templates and recent files.
+    for (id, name, icon) in PAGES.into_iter().filter(|(id, ..)| !(phone && *id == "home")) {
         // No document open (#1129): Info, Save, Save As, Print and Export are greyed out.
         let on = has_document || works_without_document(id);
         let _ = menu_button(name, crate::icons::id(icon))

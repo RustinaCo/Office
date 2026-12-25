@@ -290,6 +290,9 @@ pub struct SheetApp {
     pub notice: Option<Notice>,
     pub services: Services,
     pub printing: printing::State,
+    /// File › Print's page range (Pages … to …), set there or by `ui.printSettings`. Each window
+    /// has its own, parked with its other interface state while another window is active.
+    pub print_pages: printing::PageRange,
     print_feedback_seen: Option<printing::Feedback>,
     /// Synthetic input from agents, one batch per step (drags need several steps).
     pub synthetic: std::collections::VecDeque<Vec<egui::Event>>,
@@ -450,14 +453,50 @@ pub fn is_tablet_ui() -> bool {
     TABLET_UI.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// True while the soft keyboard is up; the shell then keeps the room that is left for the document.
+static IME_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The ribbon was opened by hand while the screen is short on height.
+static TIGHT_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_ime_up(on: bool) {
+    IME_UP.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_ime_up() -> bool {
+    IME_UP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Too little height for the open ribbon: a phone in landscape, or one whose keyboard is up.
-/// `ribbon_collapsed` stays the user's own setting; this only forces the ribbon shut while the
-/// room is gone, and the chevron still opens it.
 pub fn tight_height(ui: &egui::Ui) -> bool {
-    if is_tablet_ui() {
-        return false;
+    mobile() && !is_tablet_ui() && (is_ime_up() || ui.ctx().content_rect().height() < 460.0)
+}
+
+/// Whether the ribbon is shut: the user's setting (`pref`), but on a short screen shut until opened
+/// by hand there, without touching the setting.
+pub(crate) fn ribbon_shut(tight: bool, pref: bool) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !tight {
+        TIGHT_OPEN.store(false, Relaxed);
     }
-    ui.ctx().content_rect().height() < 460.0
+    if tight { !TIGHT_OPEN.load(Relaxed) } else { pref }
+}
+
+/// Stores a change of the ribbon where [`ribbon_shut`] reads it; `true` when the setting must change.
+pub(crate) fn shut_ribbon(tight: bool, shut: bool) -> bool {
+    if tight {
+        TIGHT_OPEN.store(!shut, std::sync::atomic::Ordering::Relaxed);
+    }
+    !tight
+}
+
+#[cfg(test)]
+#[test]
+fn a_short_screen_opens_the_ribbon_without_touching_the_setting() {
+    assert!(ribbon_shut(true, false));
+    assert!(!shut_ribbon(true, false));
+    assert!(!ribbon_shut(true, false));
+    assert!(!ribbon_shut(false, false) && ribbon_shut(false, true));
+    assert!(ribbon_shut(true, false), "the hand-opened ribbon must not survive the short screen");
 }
 
 pub fn is_landscape(ui: &egui::Ui) -> bool {

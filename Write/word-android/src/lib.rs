@@ -621,19 +621,8 @@ impl eframe::App for WordAndroidApp {
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            // Poll the keyboard's inset often while it is up: at one read per 20 frames the app
-            // kept its space reserved after it closed, leaving a dead band at the bottom.
-            let was_ime = insets::current_all().4 > 0.0;
-            if n % if was_ime { 2 } else { 10 } == 0
-                && let Some((l, t, r, b, ime)) = bridge::system_insets()
-            {
-                let changed = (insets::current_all().4 - ime).abs() > 0.5;
-                insets::refresh(l, t, r, b, ime);
-                if changed {
-                    ctx.request_repaint();
-                }
-            }
-            self.ime_poll_overlay(&ctx);
+            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst));
+            self.ime_poll_overlay(&ctx, closed);
             self.track_long_press(&ctx);
         }
     }
@@ -646,9 +635,23 @@ static IME_COMMIT: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "android")]
 impl WordAndroidApp {
-    fn ime_poll_overlay(&self, ctx: &egui::Context) {
-        let ime_active = ctx.output(|o| o.ime.is_some());
-        if ime_active && !OVERLAY.load(Ordering::SeqCst) {
+    fn ime_poll_overlay(&self, ctx: &egui::Context, closed: bool) {
+        // Closing the keyboard leaves the text focused, so it stays closed until the user taps
+        // that text again (or focuses other text); reopening on focus alone fought the user.
+        static CLOSED: AtomicBool = AtomicBool::new(false);
+        let field = ctx.output(|o| o.ime.as_ref().map(|ime| ime.rect));
+        let ime_active = field.is_some();
+        wordcraft_ui_egui::set_ime_up(insets::current_all().4 > 0.0);
+        if closed {
+            CLOSED.store(true, Ordering::SeqCst);
+        }
+        let retapped = field.is_some_and(|field| {
+            ctx.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| field.contains(p)))
+        });
+        if !ime_active || (retapped && !closed) {
+            CLOSED.store(false, Ordering::SeqCst);
+        }
+        if ime_active && !CLOSED.load(Ordering::SeqCst) && !OVERLAY.load(Ordering::SeqCst) {
             // Seed surrounding text context when collapsed at paragraph end so
             // Gboard Persian ZWNJ/autocorrect and backspace work naturally.
             let seed = if self.app.session.sel.is_collapsed() {
@@ -676,7 +679,7 @@ impl WordAndroidApp {
         if !OVERLAY.load(Ordering::SeqCst) {
             return;
         }
-        if bridge::ime_take_done() {
+        if closed || bridge::ime_take_done() {
             IME_COMMIT.store(true, Ordering::SeqCst);
             bridge::ime_hide();
             OVERLAY.store(false, Ordering::SeqCst);

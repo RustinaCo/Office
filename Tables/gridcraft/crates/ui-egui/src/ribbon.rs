@@ -46,13 +46,17 @@ use view::view;
 pub const TABS: &[&str] = &["Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View", "Automate"];
 const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
 
+fn set_shut(app: &mut SheetApp, tight: bool, shut: bool) {
+    if crate::shut_ribbon(tight, shut) {
+        app.ui.ribbon_collapsed = shut;
+    }
+}
+
 /// Draws the ribbon tabs and the active tab's horizontally scrollable card, resetting an unavailable contextual tab to Home.
 pub fn show(app: &mut SheetApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    // On a short screen (landscape, or the keyboard covering a portrait one) the open ribbon
-    // takes 126px of maybe 390 and the grid all but disappears, so it stands down until the
-    // user opens it with the chevron.
-    let collapsed = app.ui.ribbon_collapsed || crate::tight_height(ui);
+    let tight = crate::tight_height(ui);
+    let collapsed = crate::ribbon_shut(tight, app.ui.ribbon_collapsed);
     let h = if collapsed { 34.0 } else { 34.0 + 92.0 };
     // A contextual tab exists only while its object is selected (Excel hides Table Design once the
     // cell leaves the table); a remembered one that is gone would draw an empty ribbon.
@@ -105,14 +109,14 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                                     }
                                     if resp.clicked() {
                                         if active && !collapsed {
-                                            app.ui.ribbon_collapsed = true;
+                                            set_shut(app, tight, true);
                                         } else {
                                             app.ui.ribbon_tab = tab.to_string();
-                                            app.ui.ribbon_collapsed = false;
+                                            set_shut(app, tight, false);
                                         }
                                     }
                                     if resp.double_clicked() {
-                                        app.ui.ribbon_collapsed = !collapsed;
+                                        set_shut(app, tight, !collapsed);
                                     }
                                     if app.keytips.prefix() == Some("")
                                         && let Some(sequence) = keytip_table::tab_sequence(tab)
@@ -133,7 +137,7 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                     ui.painter().line_segment([pos2(c_mid.x - 4.0, c_mid.y - dy), pos2(c_mid.x, c_mid.y + dy)], st);
                     ui.painter().line_segment([pos2(c_mid.x, c_mid.y + dy), pos2(c_mid.x + 4.0, c_mid.y - dy)], st);
                     if cresp.on_hover_text(app.ui.language.tr(tip)).clicked() {
-                        app.ui.ribbon_collapsed = !collapsed;
+                        set_shut(app, tight, !collapsed);
                     }
                 });
             });

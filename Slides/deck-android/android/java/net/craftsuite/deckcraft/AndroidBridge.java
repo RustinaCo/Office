@@ -14,7 +14,6 @@ import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -61,15 +60,6 @@ public class AndroidBridge {
                     | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                     | EditorInfo.IME_FLAG_NO_FULLSCREEN);
             edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-            // The user dismissing the keyboard (Back) must be reported too: without this the Rust
-            // side still sees an active IME and re-opens the keyboard on the next frame.
-            edit.setOnKeyListener((v, keyCode, event) -> {
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-                    done = true;
-                    return true;
-                }
-                return false;
-            });
             edit.setOnEditorActionListener((v, actionId, event) -> {
                 if (actionId == EditorInfo.IME_ACTION_DONE) {
                     done = true;
@@ -260,32 +250,29 @@ public class AndroidBridge {
     public static String systemInsetsDp() {
         try {
             if (activity == null) return null;
-            View decor = activity.getWindow().getDecorView();
-            float density = activity.getResources().getDisplayMetrics().density;
-            if (density <= 0) return null;
-            if (Build.VERSION.SDK_INT >= 30) {
-                WindowInsets insets = decor.getRootWindowInsets();
-                if (insets == null) return null;
-                android.graphics.Insets sys = insets.getInsetsIgnoringVisibility(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
-                float imeExtraPx = Math.max(0, ime.bottom - sys.bottom);
-                return (sys.left / density) + ","
-                        + (sys.top / density) + ","
-                        + (sys.right / density) + ","
-                        + (sys.bottom / density) + ","
-                        + (imeExtraPx / density);
+            android.view.WindowInsets in = activity.getWindow().getDecorView().getRootWindowInsets();
+            float d = activity.getResources().getDisplayMetrics().density;
+            if (in == null || d <= 0) return null;
+            int l, t, r, b, ime;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets sys = in.getInsetsIgnoringVisibility(
+                        android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.displayCutout());
+                l = sys.left; t = sys.top; r = sys.right; b = sys.bottom;
+                ime = in.getInsets(android.view.WindowInsets.Type.ime()).bottom - b;
             } else {
-                Resources res = activity.getResources();
-                int topPx = dimenPx(res, "status_bar_height");
-                int bottomPx = dimenPx(res, "navigation_bar_height");
-                Rect vis = new Rect();
-                decor.getWindowVisibleDisplayFrame(vis);
-                int decorH = decor.getHeight();
-                int occludedBottom = Math.max(0, decorH - vis.bottom);
-                int imeExtraPx = Math.max(0, occludedBottom - bottomPx);
-                return "0," + (topPx / density) + ",0," + (bottomPx / density) + "," + (imeExtraPx / density);
+                // Stable insets are the bars alone, on whichever edge the rotation put them; the
+                // system-window bottom also contains the keyboard.
+                l = in.getStableInsetLeft(); t = in.getStableInsetTop();
+                r = in.getStableInsetRight(); b = in.getStableInsetBottom();
+                if (android.os.Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) {
+                    android.view.DisplayCutout c = in.getDisplayCutout();
+                    l = Math.max(l, c.getSafeInsetLeft()); t = Math.max(t, c.getSafeInsetTop());
+                    r = Math.max(r, c.getSafeInsetRight()); b = Math.max(b, c.getSafeInsetBottom());
+                }
+                ime = in.getSystemWindowInsetBottom() - b;
             }
+            return l / d + "," + t / d + "," + r / d + "," + b / d + "," + Math.max(0, ime) / d;
         } catch (Exception e) {
             return null;
         }

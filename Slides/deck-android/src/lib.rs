@@ -660,20 +660,7 @@ impl eframe::App for DeckAndroidApp {
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            // The keyboard's inset changes between frames, so poll it often while it is up (and
-            // for a moment after): at one read per 60 frames the app kept the keyboard's space
-            // reserved long after it closed, leaving a dead band at the bottom.
-            let was_ime = insets::current().4 > 0.0;
-            if n % if was_ime { 2 } else { 10 } == 0
-                && let Some((left, top, right, bottom, ime)) = bridge::system_insets()
-            {
-                let changed = (insets::current().4 - ime).abs() > 0.5;
-                insets::refresh(left, top, right, bottom, ime);
-                if changed {
-                    // Without this the layout keeps the old inset until something else repaints.
-                    ctx.request_repaint();
-                }
-            }
+            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst));
             if n % 30 == 0
                 && let Some((name, bytes, uri)) = bridge::inbound_share()
             {
@@ -687,12 +674,15 @@ impl eframe::App for DeckAndroidApp {
                     }]);
                 }
             }
-            self.ime_poll_overlay(&ctx);
+            self.ime_poll_overlay(&ctx, closed);
             self.track_long_press(&ctx);
         }
     }
 }
 
+/// The open system picker is for a font, not a presentation.
+#[cfg(target_os = "android")]
+static FONT_PICK: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "android")]
 static IME_TEXT: Mutex<String> = Mutex::new(String::new());
 #[cfg(target_os = "android")]
@@ -700,12 +690,23 @@ static IME_COMMIT: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "android")]
 impl DeckAndroidApp {
-    fn ime_poll_overlay(&self, ctx: &egui::Context) {
-        let ime_active = ctx.output(|o| o.ime.is_some());
-        // The editor drops its side panes while the keyboard covers the screen.
-        let (_, _, _, _, ime_dp) = insets::current();
-        deckcraft_ui_egui::set_ime_up(ime_active || ime_dp > 0.0);
-        if ime_active && !OVERLAY.load(Ordering::SeqCst) {
+    fn ime_poll_overlay(&self, ctx: &egui::Context, closed: bool) {
+        // Closing the keyboard leaves the text focused, so it stays closed until the user taps
+        // that text again (or focuses other text); reopening on focus alone fought the user.
+        static CLOSED: AtomicBool = AtomicBool::new(false);
+        let field = ctx.output(|o| o.ime.as_ref().map(|ime| ime.rect));
+        let ime_active = field.is_some();
+        deckcraft_ui_egui::set_ime_up(insets::current().4 > 0.0);
+        if closed {
+            CLOSED.store(true, Ordering::SeqCst);
+        }
+        let retapped = field.is_some_and(|field| {
+            ctx.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| field.contains(p)))
+        });
+        if !ime_active || (retapped && !closed) {
+            CLOSED.store(false, Ordering::SeqCst);
+        }
+        if ime_active && !CLOSED.load(Ordering::SeqCst) && !OVERLAY.load(Ordering::SeqCst) {
             bridge::ime_focus("");
             *IME_TEXT.lock().unwrap_or_else(|e| e.into_inner()) = String::new();
             IME_COMMIT.store(false, Ordering::SeqCst);
@@ -715,7 +716,7 @@ impl DeckAndroidApp {
         if !OVERLAY.load(Ordering::SeqCst) {
             return;
         }
-        if bridge::ime_take_done() {
+        if closed || bridge::ime_take_done() {
             IME_COMMIT.store(true, Ordering::SeqCst);
             bridge::ime_hide();
             OVERLAY.store(false, Ordering::SeqCst);
@@ -778,6 +779,7 @@ impl DeckAndroidApp {
 
     fn poll_picker(&mut self) {
         if bridge::take_cancelled() {
+            FONT_PICK.store(false, Ordering::SeqCst);
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(active) = st.active.take() {
                 let id = match active {
@@ -789,6 +791,14 @@ impl DeckAndroidApp {
             return;
         }
         if let Some((name, bytes, uri)) = bridge::take_open() {
+            if FONT_PICK.swap(false, Ordering::SeqCst) {
+                let done = fonts::add(&name, &bytes).map(|()| self.app.run("font.rescan", serde_json::json!({})));
+                self.app.notify(match done {
+                    Ok(_) => format!("Added {name}"),
+                    Err(e) => e,
+                });
+                return;
+            }
             let mut st = self.files_state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(ActivePick::Open { id, purpose }) = st.active.take() {
                 st.pending_order.retain(|(pid, _)| *pid != id);
@@ -1025,6 +1035,10 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     }
     insets::init(&app);
     deckcraft_ui_egui::set_touch_ui(true);
+    let _ = deckcraft_ui_egui::ribbon::fonts::ADD_FONT.set(|| {
+        FONT_PICK.store(true, Ordering::SeqCst);
+        bridge::launch_open(fonts::MIMES);
+    });
     deckcraft_ui_egui::set_tablet_ui(insets::is_tablet());
     bridge::init(&app);
     if let Some(home) = app.internal_data_path() {

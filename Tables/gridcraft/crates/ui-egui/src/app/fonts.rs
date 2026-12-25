@@ -71,6 +71,13 @@ impl SheetApp {
         }
     }
 
+    /// Takes in font files the host has just put in the user's font folder.
+    pub fn fonts_added(&mut self) {
+        fonts::rescan();
+        self.fonts_ready = false;
+        self.fonts_set = false;
+    }
+
     /// Applies the pending font set. New fonts apply from the next frame on: paint nothing until
     /// then. Startup always proceeds: without it a queued step would be re-offered forever.
     fn start_font_setup(&mut self, ctx: &egui::Context) {

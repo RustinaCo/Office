@@ -54,6 +54,33 @@ pub fn current() -> (f32, f32, f32, f32, f32) {
 }
 
 /// Live refresh from the already-running activity (called periodically / when insets change).
+/// Reads the live insets; call once per frame. Returns whether the user has just closed the
+/// keyboard. Neither that nor the bars settling after a rotation sends the app an event, so while
+/// either can happen (`typing`, or shortly after a resize) this keeps a slow frame coming.
+pub fn poll(ctx: &egui::Context, typing: bool) -> bool {
+    static SETTLE: AtomicU32 = AtomicU32::new(0);
+    static WIDTH: AtomicU32 = AtomicU32::new(0);
+    let before = current();
+    if let Some((l, t, r, b, ime)) = crate::bridge::system_insets() {
+        refresh(l, t, r, b, ime);
+    }
+    let now = current();
+    let width = ctx.viewport_rect().width().to_bits();
+    if WIDTH.swap(width, Ordering::Relaxed) != width {
+        SETTLE.store(6, Ordering::Relaxed);
+    }
+    let settling = SETTLE.load(Ordering::Relaxed);
+    if settling > 0 {
+        SETTLE.store(settling - 1, Ordering::Relaxed);
+    }
+    if now != before {
+        ctx.request_repaint();
+    } else if typing || now.4 > 0.0 || settling > 0 {
+        ctx.request_repaint_after(std::time::Duration::from_millis(120));
+    }
+    before.4 > 0.0 && now.4 <= 0.0
+}
+
 pub fn refresh(left_dp: f32, top_dp: f32, right_dp: f32, bottom_dp: f32, ime_dp: f32) {
     if (0.0..200.0).contains(&left_dp)
         && (0.0..200.0).contains(&top_dp)

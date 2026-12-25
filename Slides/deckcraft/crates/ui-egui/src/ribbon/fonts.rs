@@ -3,6 +3,9 @@ pub fn catalog() -> &'static std::sync::Arc<craft::font_catalog::Catalog> {
     craft::font_catalog::Catalog::global()
 }
 
+/// Opens the host's picker for a font file; set by a host whose fonts the user cannot install otherwise.
+pub static ADD_FONT: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
 /// Returns the presentation theme font rows.
 pub fn theme_font_rows(app: &crate::SlideApp) -> Vec<craft::font_manager::picker::HostFontRow> {
     use craft::font_manager::picker::HostFontRow;

@@ -1748,7 +1748,7 @@ dependencies = [
  "craft-ui-macros",
  "craft-window",
  "egui",
- "epaint_default_fonts 0.37.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "epaint_default_fonts",
  "flate2",
  "inventory",
  "log",
@@ -2142,7 +2142,7 @@ name = "deckcraft-fonts"
 version = "0.20.0"
 dependencies = [
  "craft",
- "epaint_default_fonts 0.37.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "epaint_default_fonts",
  "harfrust 0.13.3",
  "kurbo",
  "log",
@@ -2696,7 +2696,7 @@ dependencies = [
  "bytemuck",
  "ecolor",
  "emath",
- "epaint_default_fonts 0.37.0 (git+https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321)",
+ "epaint_default_fonts",
  "font-types 0.12.6",
  "harfrust 0.12.0",
  "log",
@@ -2712,12 +2712,6 @@ dependencies = [
  "unicode-segmentation",
  "vello_cpu",
 ]
-
-[[package]]
-name = "epaint_default_fonts"
-version = "0.37.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cfc1cc505827f4c23eedc297975a0fd038268d41293f389dd8ff3b574aefab19"
 
 [[package]]
 name = "epaint_default_fonts"
@@ -9122,3 +9116,28 @@ dependencies = [
  "syn 3.0.9",
  "winnow",
 ]
+
+[[patch.unused]]
+name = "egui_demo_lib"
+version = "0.37.0"
+source = "git+https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321#07c20531f89717e461c0f387dd1f9649553f9321"
+
+[[patch.unused]]
+name = "egui_extras"
+version = "0.37.0"
+source = "git+https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321#07c20531f89717e461c0f387dd1f9649553f9321"
+
+[[patch.unused]]
+name = "egui_inspection"
+version = "0.37.0"
+source = "git+https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321#07c20531f89717e461c0f387dd1f9649553f9321"
+
+[[patch.unused]]
+name = "egui_kittest"
+version = "0.37.0"
+source = "git+https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321#07c20531f89717e461c0f387dd1f9649553f9321"
+
+[[patch.unused]]
+name = "egui_system_font_provider"
+version = "0.37.0"
+source = "git+https://github.com/storytold/egui.git?rev=07c20531f89717e461c0f387dd1f9649553f9321#07c20531f89717e461c0f387dd1f9649553f9321"

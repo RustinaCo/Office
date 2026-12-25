@@ -19,7 +19,7 @@ mod chart;
 mod design;
 pub(crate) mod diagram_thumbs;
 mod draw;
-pub(crate) mod fonts;
+pub mod fonts;
 mod galleries;
 mod home;
 mod insert;
@@ -195,11 +195,9 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
         app.ui.tab = id.into();
     }
     let tabs = tabs(app);
-    // On a short screen (landscape, or the keyboard covering a portrait one) the open ribbon
-    // leaves almost nothing for the document, so it stands down until the user opens it. The
-    // forced state is not written back, so the user's own setting survives the rotation.
     let tight = crate::tight_height(ui);
-    let mut collapsed = app.ui.ribbon_collapsed || tight;
+    let shut = crate::ribbon_shut(tight, app.ui.ribbon_collapsed);
+    let mut collapsed = shut;
     let qat_items = app.ui.qat.clone();
     let mut pick = None;
     let mut menu = |ui: &mut Ui, request: &RibbonMenuRequest, cx: &mut BodyCx<'_>| qat_menu(ui, request, cx, &qat_items, &mut pick);
@@ -231,7 +229,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             TabKey::Tab("Notes Master") => notes_master(app, row),
             TabKey::File | TabKey::Tab(_) => {}
         });
-    if !tight && collapsed != app.ui.ribbon_collapsed {
+    if collapsed != shut && crate::shut_ribbon(tight, collapsed) {
         app.ui.ribbon_collapsed = collapsed;
     }
     if let Some(pick) = pick {

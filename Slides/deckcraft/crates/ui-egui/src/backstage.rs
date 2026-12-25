@@ -8,7 +8,14 @@
 //! saved. Recent presentations are listed by path: nothing on disk is read until one is picked.
 
 use craft::menu::ribbon::{BackLook, BackstageEntry, BackstageEvent, BackstageView};
-use craft::ui::contract::{BodyCx, Show as _};
+use craft::behavior::IconId;
+use craft::theme::variant::Variant;
+use craft::ui::buttons::{Button, ControlPlace};
+use craft::ui::contract::{BodyCx, Gap, LeastWidth, Props as _, Scroll, Show as _, ShowContainer as _, Sizing};
+use craft::ui::layout_components::Stack;
+use craft::ui::primitives::HAlign;
+use craft::ui::runtime::env::{Env, Label, with_env};
+use craft::ui::style::SurfaceKind;
 use craft::ui::display::Text;
 use egui::Ui;
 use serde_json::{Value, json};
@@ -304,6 +311,39 @@ fn view_entries(group: Vec<Nav>) -> Vec<BackstageEntry<'static, Nav>> {
         .collect()
 }
 
+/// The File menu as a phone's whole screen. Home is left out: New and Open hold its tiles and recent files.
+fn phone_menu(ui: &mut Ui, has_doc: bool) -> Option<BackstageEvent<Nav>> {
+    let mut event = None;
+    let row = |ui: &mut Ui, label: Label, icon: IconId| {
+        Button::new(label).icon(icon).variant(Variant::GHOST).sizing(Sizing::FillWidth).align(HAlign::Start).show(ui).clicked()
+    };
+    let (first, document, bottom) = entries(has_doc);
+    with_env(
+        ui,
+        |overrides| {
+            overrides.values.set(ControlPlace::SideMenu);
+        },
+        |ui| {
+            Stack::new().surface(SurfaceKind::Chrome).fill().gap(Gap::None).scroll(Scroll::vertical()).show(ui, |ui, _| {
+                if has_doc && row(ui, tl!("Back").into(), IconId::new("chevron_left")) {
+                    event = Some(BackstageEvent::Back);
+                }
+                for group in [&first, &document, &bottom] {
+                    for nav in group.iter().copied().filter(|nav| *nav != Nav::Page(Page::Home)) {
+                        if row(ui, tl!(nav.label()).into(), nav.icon().id()) {
+                            event = Some(if matches!(nav, Nav::Page(_)) { BackstageEvent::Show(nav) } else { BackstageEvent::Act(nav) });
+                        }
+                    }
+                }
+            });
+        },
+    );
+    if event.is_none() && has_doc && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        event = Some(BackstageEvent::Back);
+    }
+    event
+}
+
 /// Shows the File view as the shell's page body.
 pub(crate) fn page(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
     let Some(mut bs) = app.backstage.take() else {
@@ -330,52 +370,33 @@ pub(crate) fn page(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
         view = view.heading(tl!(bs.page.label()));
     }
     let mut out = Outcome::default();
-    // Phones get one panel at a time, the way Android apps work: the menu fills the screen, and
-    // picking an entry replaces it with that page under a back arrow. The desktop two-pane split
-    // needs a width a phone does not have, and squeezing it only clipped both sides.
+    // A phone shows one panel at a time: the menu, or the picked page under a back bar. The page is
+    // still the two-pane view, laid out with its menu off the screen, so its keys and scrolling stay whole.
     let one_panel = crate::mobile() && !crate::is_tablet_ui();
-    if one_panel && bs.page != Page::Home {
-        let back = craft::ui::buttons::Button::new(tl!("\u{2039}  Back"))
-            .show(ui)
-            .clicked();
-        match bs.page {
-            Page::Home => {}
-            Page::New => new_page(app, ui, cx, &mut bs),
-            Page::Open => open_page(app, ui, cx, &mut bs, &mut out),
-            Page::Info => info(app, ui, cx, &mut bs),
-            Page::SaveAs => save_as(app, ui, cx, &mut bs, &mut out),
-            Page::Print => print(app, ui, cx, &mut bs),
-            Page::Export => export(app, ui, cx, &mut bs),
-            Page::About => about(app, ui, cx),
-        }
-        if back {
-            commit_props(app, &bs);
-            bs.go(Page::Home);
-        }
-        if let Some(page) = out.page {
-            bs.go(page);
-        }
-        if out.close && has_doc {
-            if app.backstage.as_ref().is_none_or(|c| std::sync::Arc::ptr_eq(&c.instance, &bs.instance)) {
-                app.close_backstage();
-            }
-        } else if app.backstage.is_none() && app.docs_key() == bs.docs {
-            app.backstage = Some(bs);
-        }
-        return;
+    let on_page = one_panel && bs.page != Page::Home;
+    let mut to_menu = false;
+    let mut page_ui = None;
+    if on_page {
+        to_menu = Button::new(tl!("Back")).icon(IconId::new("chevron_left")).variant(Variant::GHOST).show(ui).clicked();
+        let screen = ui.available_rect_before_wrap();
+        let menu = LeastWidth::SideMenu.points(&Env::of(ui).tokens);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(screen.min - egui::vec2(menu, 0.0), screen.max)));
+        child.shrink_clip_rect(screen);
+        page_ui = Some(child);
     }
-    let shown = view.show(ui, cx, |ui, cx| {
+    let ui = page_ui.as_mut().unwrap_or(ui);
+    let event = if one_panel && !on_page {
+        phone_menu(ui, has_doc)
+    } else {
+    view.show(ui, cx, |ui, cx| {
         let expiring = app.fresh_status().is_some();
         if let Some(message) = app.shown_status() {
-            let _ = Text::new(message).tone(craft::theme::variant::Tone::Accent).show(ui);
+            let _ = Text::new(tl!(&message).to_owned()).tone(craft::theme::variant::Tone::Accent).show(ui);
             if expiring {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
             }
         }
         match bs.page {
-            // On a phone the menu already fills the screen; Home's tiles (the same ones the New
-            // page shows) would only be squeezed beside it.
-            Page::Home if one_panel => {}
             Page::Home => home(app, ui, cx, &mut bs, &mut out),
             Page::New => new_page(app, ui, cx, &mut bs),
             Page::Open => open_page(app, ui, cx, &mut bs, &mut out),
@@ -390,8 +411,10 @@ pub(crate) fn page(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
             // PLAN: assumed about(app, ui, cx) (shell-w8)
             Page::About => about(app, ui, cx),
         }
-    });
-    match shown.event {
+    })
+    .event
+    };
+    match event {
         Some(BackstageEvent::Show(Nav::Page(page))) => bs.go(page),
         Some(BackstageEvent::Act(nav)) => {
             commit_props(app, &bs);
@@ -400,8 +423,13 @@ pub(crate) fn page(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
                 None => out.close = true,
             }
         }
+        Some(BackstageEvent::Back) if on_page => to_menu = true,
         Some(BackstageEvent::Back) => out.close = has_doc,
         _ => {}
+    }
+    if to_menu {
+        commit_props(app, &bs);
+        bs.go(Page::Home);
     }
     if let Some(page) = out.page {
         bs.go(page);

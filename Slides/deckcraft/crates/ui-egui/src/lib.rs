@@ -257,8 +257,11 @@ pub struct SlideApp {
     reuse_target: Option<FileTarget>,
     /// Audio and video playback for editor and show commands.
     pub media: media::MediaHost,
-    /// A transient status message and its monotonic timestamp in milliseconds.
+    /// A transient status message in English (what the control channel reports) and its monotonic
+    /// timestamp in milliseconds.
     pub status: Option<(String, f64)>,
+    /// The status message as a template, when it was set as one ([`SlideApp::set_status_message`]).
+    pub status_message: Option<i18n::Message>,
     /// A notice that stays while nothing fresher is in `status` (opening a file clears `status`,
     /// not this): the app runs where Finder can't make it the default app (#1305).
     standing_status: Option<String>,
@@ -277,6 +280,10 @@ pub struct SlideApp {
     /// File view, or the start page when no presentation is open.
     pub backstage: Option<backstage::Backstage>,
     pending_urls: Vec<String>,
+    /// For each clip playing in the editor: the play that started it, the editor's slide when it
+    /// started, and its selected shapes (those it started with, then advanced each tick it plays
+    /// on). Leaving that slide, or a selection change that leaves the clip out, stops it.
+    media_seen: HashMap<deckcraft_model::ShapeId, (u64, Option<deckcraft_model::SlideId>, Vec<deckcraft_model::ShapeId>)>,
     #[cfg(not(target_arch = "wasm32"))]
     print_previews: craft::platform::temp::TempFiles,
     #[cfg(not(target_arch = "wasm32"))]
@@ -319,9 +326,18 @@ pub fn is_tablet_ui() -> bool {
     TABLET_UI.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// True while the soft keyboard is up. The editor drops its side panes then, so the slide keeps
-/// the room it has left instead of being squeezed to nothing.
+pub fn set_touch_ui(on: bool) {
+    TOUCH_UI.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn is_touch_ui() -> bool {
+    TOUCH_UI.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// True while the soft keyboard is up; the shell then keeps the room that is left for the document.
 static IME_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The ribbon was opened by hand while the screen is short on height.
+static TIGHT_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_ime_up(on: bool) {
     IME_UP.store(on, std::sync::atomic::Ordering::Relaxed);
@@ -331,20 +347,37 @@ pub fn is_ime_up() -> bool {
     IME_UP.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn set_touch_ui(on: bool) {
-    TOUCH_UI.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-pub fn is_touch_ui() -> bool {
-    TOUCH_UI.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 /// Too little height for the open ribbon: a phone in landscape, or one whose keyboard is up.
 pub fn tight_height(ui: &egui::Ui) -> bool {
-    if !is_touch_ui() || is_tablet_ui() {
-        return false;
+    mobile() && !is_tablet_ui() && (is_ime_up() || ui.ctx().content_rect().height() < 460.0)
+}
+
+/// Whether the ribbon is shut: the user's setting (`pref`), but on a short screen shut until opened
+/// by hand there, without touching the setting.
+pub(crate) fn ribbon_shut(tight: bool, pref: bool) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    if !tight {
+        TIGHT_OPEN.store(false, Relaxed);
     }
-    ui.ctx().content_rect().height() < 460.0
+    if tight { !TIGHT_OPEN.load(Relaxed) } else { pref }
+}
+
+/// Stores a change of the ribbon where [`ribbon_shut`] reads it; `true` when the setting must change.
+pub(crate) fn shut_ribbon(tight: bool, shut: bool) -> bool {
+    if tight {
+        TIGHT_OPEN.store(!shut, std::sync::atomic::Ordering::Relaxed);
+    }
+    !tight
+}
+
+#[cfg(test)]
+#[test]
+fn a_short_screen_opens_the_ribbon_without_touching_the_setting() {
+    assert!(ribbon_shut(true, false));
+    assert!(!shut_ribbon(true, false));
+    assert!(!ribbon_shut(true, false));
+    assert!(!ribbon_shut(false, false) && ribbon_shut(false, true));
+    assert!(ribbon_shut(true, false), "the hand-opened ribbon must not survive the short screen");
 }
 
 pub fn is_landscape(ui: &egui::Ui) -> bool {

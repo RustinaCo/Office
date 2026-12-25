@@ -83,3 +83,23 @@ pub fn install() {
         }
     }
 }
+
+/// Keeps a font file the user picked with the bundled ones, where the font scan finds it.
+pub fn add(name: &str, bytes: &[u8]) -> Result<(), String> {
+    if !matches!(bytes.get(..4), Some([0, 1, 0, 0] | b"OTTO" | b"ttcf" | b"true")) {
+        return Err(format!("{name} is not a TrueType or OpenType font."));
+    }
+    let home = std::env::var_os("HOME").ok_or("No font folder.")?;
+    let dir = std::path::Path::new(&home).join(".fonts");
+    let file = std::path::Path::new(name).file_name().ok_or("The font has no file name.")?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut dest = dir.join(file);
+    // The scan goes by extension, which a document provider may leave out of the name.
+    if !dest.extension().is_some_and(|e| ["ttf", "otf", "ttc"].iter().any(|k| e.eq_ignore_ascii_case(k))) {
+        dest.as_mut_os_string().push(".ttf");
+    }
+    std::fs::write(dest, bytes).map_err(|e| e.to_string())
+}
+
+/// Types for the system picker: providers label font files differently, some not at all.
+pub const MIMES: &str = "font/*,application/x-font-ttf,application/x-font-otf,application/font-sfnt,application/vnd.ms-opentype,application/octet-stream";

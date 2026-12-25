@@ -11,7 +11,6 @@ import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -54,15 +53,6 @@ public class AndroidBridge {
             edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             edit.setVisibility(View.GONE);
             edit.setFocusable(false);
-            // The user dismissing the keyboard (Back) must be reported too: without this the Rust
-            // side still sees an active IME and re-opens the keyboard on the next frame.
-            edit.setOnKeyListener((v, keyCode, event) -> {
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-                    done = true;
-                    return true;
-                }
-                return false;
-            });
             edit.setOnEditorActionListener((v, actionId, event) -> {
                 if (actionId == EditorInfo.IME_ACTION_DONE) {
                     done = true;
@@ -238,30 +228,29 @@ public class AndroidBridge {
     public static String systemInsetsDp() {
         try {
             if (activity == null) return null;
-            android.view.View decor = activity.getWindow().getDecorView();
-            android.view.WindowInsets insets = decor.getRootWindowInsets();
-            if (insets == null) return null;
-            float density = activity.getResources().getDisplayMetrics().density;
-            if (density <= 0) return null;
-            int left = 0, top = 0, right = 0, bottom = 0, imeBottom = 0;
+            android.view.WindowInsets in = activity.getWindow().getDecorView().getRootWindowInsets();
+            float d = activity.getResources().getDisplayMetrics().density;
+            if (in == null || d <= 0) return null;
+            int l, t, r, b, ime;
             if (android.os.Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets sys = insets.getInsetsIgnoringVisibility(
+                android.graphics.Insets sys = in.getInsetsIgnoringVisibility(
                         android.view.WindowInsets.Type.systemBars()
                                 | android.view.WindowInsets.Type.displayCutout());
-                android.graphics.Insets ime = insets.getInsets(android.view.WindowInsets.Type.ime());
-                left = sys.left;
-                top = sys.top;
-                right = sys.right;
-                bottom = sys.bottom;
-                imeBottom = Math.max(0, ime.bottom - sys.bottom);
+                l = sys.left; t = sys.top; r = sys.right; b = sys.bottom;
+                ime = in.getInsets(android.view.WindowInsets.Type.ime()).bottom - b;
             } else {
-                left = insets.getSystemWindowInsetLeft();
-                top = insets.getSystemWindowInsetTop();
-                right = insets.getSystemWindowInsetRight();
-                bottom = insets.getSystemWindowInsetBottom();
+                // Stable insets are the bars alone, on whichever edge the rotation put them; the
+                // system-window bottom also contains the keyboard.
+                l = in.getStableInsetLeft(); t = in.getStableInsetTop();
+                r = in.getStableInsetRight(); b = in.getStableInsetBottom();
+                if (android.os.Build.VERSION.SDK_INT >= 28 && in.getDisplayCutout() != null) {
+                    android.view.DisplayCutout c = in.getDisplayCutout();
+                    l = Math.max(l, c.getSafeInsetLeft()); t = Math.max(t, c.getSafeInsetTop());
+                    r = Math.max(r, c.getSafeInsetRight()); b = Math.max(b, c.getSafeInsetBottom());
+                }
+                ime = in.getSystemWindowInsetBottom() - b;
             }
-            return (left / density) + "," + (top / density) + "," + (right / density)
-                    + "," + (bottom / density) + "," + (imeBottom / density);
+            return l / d + "," + t / d + "," + r / d + "," + b / d + "," + Math.max(0, ime) / d;
         } catch (Exception e) {
             return null;
         }

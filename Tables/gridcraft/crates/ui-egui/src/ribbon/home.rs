@@ -604,11 +604,29 @@ fn font_combo(app: &mut SheetApp, ui: &mut Ui, st: &Style) {
     let resp = ui.add_sized([150.0, 24.0], egui::Button::new(egui::RichText::new(&name).font(theme::ui_font(12.5))).right_text(()));
     control_keytip(app, ui, &resp, "home.fontName");
     let forced = invoke(app, "home.fontName");
-    let items: Vec<(&str, String)> = FONTS.iter().map(|f| (*f, f.to_string())).collect();
+    let mut names: Vec<&str> = FONTS.to_vec();
+    if app.services.add_font.is_some() {
+        // No system font folder the user can fill: list what the app has, and offer to add more.
+        if crate::fonts::scan_done() {
+            names.extend(crate::fonts::catalog().iter().filter_map(|f| f.names.first().map(String::as_str)));
+        }
+        names.sort_unstable();
+        names.dedup();
+        names.insert(0, ADD_FONT);
+    }
+    let items: Vec<(&str, String)> = names.iter().map(|f| (*f, f.to_string())).collect();
     if let ComboResult::Picked(value) = editable_combo(ui, &resp, "font", &name, &items, forced) {
+        if value == ADD_FONT {
+            if let Some(add) = &app.services.add_font {
+                add();
+            }
+            return;
+        }
         act(app, "home.fontName", json!({"name": value}));
     }
 }
+
+const ADD_FONT: &str = "Add Font from Phone…";
 
 pub const FONTS: &[&str] = &[
     "Aptos",

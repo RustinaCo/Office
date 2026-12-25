@@ -204,16 +204,28 @@ pub fn scan_dirs(_dirs: &[PathBuf]) -> Vec<Face> {
     Vec::new()
 }
 
-static CATALOG: OnceLock<Vec<Face>> = OnceLock::new();
+/// The current scan. A rescan leaks the one before it (a few kilobytes, once per font the user adds).
+static CATALOG: std::sync::RwLock<Option<&'static [Face]>> = std::sync::RwLock::new(None);
 
 /// The catalog of installed faces, scanned on first use. Blocks until the scan finishes.
 pub fn catalog() -> &'static [Face] {
-    CATALOG.get_or_init(|| scan_dirs(&system_font_dirs()))
+    match catalog_now() {
+        Some(faces) => faces,
+        None => rescan(),
+    }
+}
+
+/// Scans the font folders again, for fonts added while the app runs.
+pub fn rescan() -> &'static [Face] {
+    let mut catalog = CATALOG.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let faces: &'static [Face] = scan_dirs(&system_font_dirs()).leak();
+    *catalog = Some(faces);
+    faces
 }
 
 /// The catalog if the scan has finished, else `None` — never blocks, for use while painting.
 fn catalog_now() -> Option<&'static [Face]> {
-    CATALOG.get().map(Vec::as_slice)
+    *CATALOG.read().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Start cataloging the installed fonts on a background thread, so the first frame doesn't wait for
@@ -222,7 +234,7 @@ pub fn start_scan() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
         #[cfg(not(target_arch = "wasm32"))]
-        if CATALOG.get().is_none() {
+        if catalog_now().is_none() {
             // A failed spawn leaves the scan to the first blocking lookup.
             let _ = std::thread::Builder::new().name("font-scan".into()).spawn(|| {
                 catalog();
@@ -233,7 +245,7 @@ pub fn start_scan() {
 
 /// Whether the background scan has finished.
 pub fn scan_done() -> bool {
-    CATALOG.get().is_some()
+    catalog_now().is_some()
 }
 
 /// The faces of one installed family, by any of its names, regular-weight first (the order roles

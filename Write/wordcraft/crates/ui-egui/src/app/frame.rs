@@ -102,8 +102,8 @@ impl WordApp {
             .dropped(Bind::given(dropped))
             .window_title(self.window_title())
             .page(self.ui.backstage, crate::backstage::scope(), |_| None, crate::backstage::show)
-            .title_bar_if(!landscape, WordApp::title_bar_slot_version, chrome::title_bar::show)
-            .start(Slot::new("titleRail").visible(landscape), WordApp::title_bar_slot_version, chrome::title_bar::show_rail)
+            .title_bar_if(!landscape && mode != craft::ui::shell::ScreenMode::Focus, WordApp::title_bar_slot_version, chrome::title_bar::show)
+            .start(Slot::new("titleRail").visible(landscape && mode != craft::ui::shell::ScreenMode::Focus), WordApp::title_bar_slot_version, chrome::title_bar::show_rail)
             .top(Slot::new("screenBar").screen_bar(), WordApp::screen_bar_slot_version, chrome::screen_bar::show)
             // The ribbon is a tab strip over a group row: its slots are as tall as it is and stack it. A slot of the
             // default size is one options bar high and lays its content in one line, which put the groups beside the
@@ -163,7 +163,9 @@ impl WordApp {
         if out.screen_mode != mode {
             self.follow_screen_mode(out.screen_mode);
         }
-        self.ribbon_dropped = out.dropped;
+        if out.dropped != dropped {
+            self.ribbon_dropped = out.dropped;
+        }
         self.canvas.page_has_keys = self.canvas.focused(ui.ctx());
         // Keytips run outside the ribbon slots so legacy sequences and their hint still work when
         // no ribbon shows (Focus, Full Screen View) and anchor under the slim screen bar.
@@ -177,6 +179,7 @@ impl WordApp {
                     tab_ids: r.tab_ids.clone(),
                     controls: r.controls.clone(),
                     tabs: r.tabs,
+                    row: r.row,
                 });
                 r
             }
@@ -189,6 +192,7 @@ impl WordApp {
                         tab_ids: r.tab_ids.clone(),
                         controls: r.controls.clone(),
                         tabs: r.tabs,
+                        row: r.row,
                     },
                     None => ribbon::no_ribbon(),
                 }

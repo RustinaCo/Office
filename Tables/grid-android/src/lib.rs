@@ -70,6 +70,10 @@ enum Pending {
     WriteUri { library: PathBuf, record_saf: bool },
     /// Open picked: handled once bytes arrive.
     Open,
+    /// A picture for the dialog that owns the inbox.
+    Picture(gridcraft_ui_egui::Inbox),
+    /// A font file for the app's own font folder.
+    Font,
 }
 
 #[cfg(target_os = "android")]
@@ -218,6 +222,14 @@ fn android_services() -> Services {
         open_async: Some(Box::new(|| {
             *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending::Open);
             bridge::launch_open(OPEN_MIMES);
+        })),
+        pick_picture_async: Some(Box::new(|inbox| {
+            *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending::Picture(inbox));
+            bridge::launch_open("image/png,image/jpeg");
+        })),
+        add_font: Some(Box::new(|| {
+            *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Pending::Font);
+            bridge::launch_open(fonts::MIMES);
         })),
         pick_save: Some(Box::new(|suggested| android_pick_save(suggested))),
         download: Some(Box::new(|name, bytes| android_download(name, bytes))),
@@ -380,20 +392,10 @@ impl eframe::App for GridAndroidApp {
                 BARS_DARK.store(dark, Ordering::SeqCst);
                 BARS_SET.store(true, Ordering::SeqCst);
             }
-            // Poll the keyboard's inset often while it is up: at one read per 20 frames the app
-            // kept its space reserved after it closed, leaving a dead band at the bottom.
-            let was_ime = insets::current_all().4 > 0.0;
-            if FRAMES.fetch_add(1, Ordering::Relaxed) % if was_ime { 2 } else { 10 } == 0
-                && let Some((l, t, r, b, ime)) = bridge::system_insets()
-            {
-                let changed = (insets::current_all().4 - ime).abs() > 0.5;
-                insets::refresh(l, t, r, b, ime);
-                if changed {
-                    ctx.request_repaint();
-                }
-            }
+            let closed = insets::poll(&ctx, OVERLAY.load(Ordering::SeqCst));
+            gridcraft_ui_egui::set_ime_up(insets::current_all().4 > 0.0);
             self.poll_picker();
-            self.ime_pump();
+            self.ime_pump(closed);
             self.track_long_press(&ctx);
             let cur = (
                 serde_json::to_vec(&self.0.ui).ok(),
@@ -584,7 +586,7 @@ fn inject_pending_events(raw: &mut egui::RawInput) {
 /// insert cell references from Point mode or AutoSum).
 #[cfg(target_os = "android")]
 impl GridAndroidApp {
-    fn ime_pump(&mut self) {
+    fn ime_pump(&mut self, closed: bool) {
         let editing = self.0.editor.is_some();
         if editing && !OVERLAY.load(Ordering::SeqCst) {
             let seed = self
@@ -606,7 +608,7 @@ impl GridAndroidApp {
             OVERLAY.store(false, Ordering::SeqCst);
             return;
         }
-        if bridge::ime_take_done() {
+        if closed || bridge::ime_take_done() {
             self.0.commit_edit(0, 0, false, false);
             bridge::ime_hide();
             OVERLAY.store(false, Ordering::SeqCst);
@@ -651,7 +653,20 @@ impl GridAndroidApp {
             return;
         }
         if let Some((name, saf_uri, bytes)) = bridge::take_open() {
-            *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            match PENDING.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                Some(Pending::Picture(inbox)) => {
+                    inbox.lock().unwrap_or_else(|e| e.into_inner()).push((name, bytes));
+                    return;
+                }
+                Some(Pending::Font) => {
+                    match fonts::add(&name, &bytes) {
+                        Ok(()) => self.0.fonts_added(),
+                        Err(e) => self.0.message = Some(("Rustina Tables".into(), e)),
+                    }
+                    return;
+                }
+                _ => {}
+            }
             let Some(dir) = LIB_DIR.get() else { return };
             std::fs::create_dir_all(dir).ok();
             let stem = Path::new(&name)
