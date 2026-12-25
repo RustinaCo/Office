@@ -307,3 +307,11 @@ fn display_density(env: &mut Env, activity: &JObject) -> Option<f32> {
     }
     Some(density)
 }
+
+/// Tells egui what the system bars and the keyboard cover, so menus and dialogs keep clear of them.
+pub fn cover(ctx: &egui::Context, raw: &mut egui::RawInput) {
+    let (left, top, right, bottom, ime) = current();
+    let scale = (ctx.pixels_per_point() / display_scale().unwrap_or(1.0)).max(0.1);
+    let margin = egui::epaint::MarginF32 { left: left / scale, right: right / scale, top: top / scale, bottom: (bottom + ime) / scale };
+    raw.safe_area_insets = Some(egui::SafeAreaInsets(margin));
+}

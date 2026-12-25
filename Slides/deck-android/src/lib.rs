@@ -641,6 +641,8 @@ impl eframe::App for DeckAndroidApp {
                 }
             }
         }
+        #[cfg(target_os = "android")]
+        insets::cover(ctx, raw);
         self.app.raw_input_hook(ctx, raw);
         #[cfg(target_os = "android")]
         {

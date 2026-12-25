@@ -722,6 +722,12 @@ pub(crate) fn layout_pass(
     let mut pages = finish_pages(pb, doc, sections, mode.web);
     if mode.web {
         fit_web_page(&mut pages);
+        if let Some(last) = pages.last_mut()
+            && opts.view == ViewMode::Web
+            && opts.read_height.is_finite()
+        {
+            last.h = last.h.max(opts.read_height);
+        }
     }
     ctx.grid = para::Grid::default();
     if !mode.reflow

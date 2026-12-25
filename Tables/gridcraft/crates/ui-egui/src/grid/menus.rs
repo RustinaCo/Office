@@ -4,6 +4,12 @@ use super::tables::filter_table_range;
 use super::{Arc, Drag, FillTag, RangeRef, Rect, Sense, Sheet, SheetApp, Stroke, Tokens, col_to_letters, json, pos2, vec2};
 
 /// Draws the filter-header popup: sort, search/select-all, apply/clear, a lazily installed table autofilter, new-open search focus and dismissal.
+/// A menu's frame. A menu taller than the screen (a phone on its side) scrolls.
+fn menu_frame<R>(ui: &mut egui::Ui, items: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let room = ui.ctx().content_rect().height() - 24.0;
+    egui::Frame::popup(ui.style()).show(ui, |ui| egui::ScrollArea::vertical().max_height(room).show(ui, items).inner)
+}
+
 pub(super) fn filter_menu(app: &mut SheetApp, ui: &mut egui::Ui, geo: &Geo, was_open: bool) {
     let Some((col, row, at)) = app.grid.filter_menu else { return };
     let Some(d) = app.session.active() else { return };
@@ -38,7 +44,7 @@ pub(super) fn filter_menu(app: &mut SheetApp, ui: &mut egui::Ui, geo: &Geo, was_
     let mut close = false;
     let area = egui::Area::new(egui::Id::unique("filter_menu")).fixed_pos(at + vec2(-180.0, 10.0)).order(egui::Order::Foreground);
     let response = area.show(ui.ctx(), |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
+        menu_frame(ui, |ui| {
             ui.set_width(230.0);
             let ascending = ui.button("↑  Sort Ascending");
             if ascending.clicked() {
@@ -161,7 +167,7 @@ pub(super) fn context_menu(app: &mut SheetApp, ui: &mut egui::Ui) {
     let Some(at) = app.grid.context_menu else { return };
     let mut close = false;
     let resp = egui::Area::new(egui::Id::unique("cell_context")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
+        menu_frame(ui, |ui| {
             ui.set_min_width(200.0);
             let insert_copied = insert_copied_item(app);
             // On a cell with a link Excel offers to edit, open or remove it (#2120).
@@ -428,7 +434,7 @@ pub(super) fn fill_menu(app: &mut SheetApp, ui: &mut egui::Ui, was_open: bool) {
     items.extend(trend_fill_modes(app, src, target));
     items.extend([("-", ""), ("Series…", "ui:series")]);
     let response = egui::Area::new(egui::Id::unique("fill_menu")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
+        menu_frame(ui, |ui| {
             ui.set_min_width(190.0);
             let lang = crate::i18n::current(ui.ctx());
             for (label, mode) in items {
@@ -460,7 +466,7 @@ pub(super) fn object_menu(app: &mut SheetApp, ui: &mut egui::Ui) {
     let Some((at, kind, id)) = app.grid.object_menu else { return };
     let mut close = false;
     let resp = egui::Area::new(egui::Id::unique("object_context")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
+        menu_frame(ui, |ui| {
             ui.set_min_width(200.0);
             let mut items = vec![];
             if kind == "control" {
@@ -556,7 +562,7 @@ pub(super) fn header_menu(app: &mut SheetApp, ui: &mut egui::Ui, was_open: bool)
     let Some((at, rows)) = app.grid.header_menu else { return };
     let mut close = false;
     let response = egui::Area::new(egui::Id::unique("header_menu")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
+        menu_frame(ui, |ui| {
             ui.set_min_width(190.0);
             let insert_copied = insert_copied_item(app);
             let mut items: Vec<(&str, &str)> = if rows {

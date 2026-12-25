@@ -52,7 +52,11 @@ impl Session {
             ViewMode::Web => self.view.web_width,
             _ => DRAFT_WIDTH,
         };
-        let height = if self.view.read_mode { self.view.read_height } else { 0.0 };
+        let height = match mode {
+            ViewMode::Read => self.view.read_height,
+            ViewMode::Web => self.view.web_height,
+            _ => 0.0,
+        };
         LayoutOptions { view: mode, web_width: width, read_height: height, ..LayoutOptions::default() }
     }
     /// [`Session::layout`] with `typing` as the word being typed.

@@ -42,7 +42,7 @@ pub fn row() -> Option<Rect> {
 }
 
 fn landscape(ui: &Ui) -> bool {
-    let size = ui.ctx().content_rect().size();
+    let size = ui.ctx().viewport_rect().size();
     size.x > size.y
 }
 

@@ -44,6 +44,14 @@ impl WordApp {
     /// Close, Envelopes, Labels and Finish & Merge on a document with unsaved changes first ask
     /// Save / Don't Save / Cancel, and the command runs once that is answered (`ui.saveChanges`).
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        // On a phone Web Layout is the view to write in, its text at reading size; the printed page shows whole.
+        if crate::is_touch_ui() && !crate::is_tablet_ui() {
+            let _ = match id {
+                "view.webLayout" => self.session.run("view.zoom100", &json!({})),
+                "view.printLayout" => self.session.run("view.pageWidth", &json!({})),
+                _ => Ok(Value::Null),
+            };
+        }
         if id == "file.close"
             && let Some(result) = self.raise_closing()
         {

@@ -198,7 +198,7 @@ pub struct LayoutOptions {
     pub view: ViewMode,
     /// Width of the window in Web/Draft views, points.
     pub web_width: f32,
-    /// Page height in Reading Mode (document points).
+    /// Page height in Reading Mode, and the least one in Web Layout (document points).
     pub read_height: f32,
     /// Transient read-only line-spacing override; ignored by print/export views.
     pub read_line_spacing: Option<f32>,

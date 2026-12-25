@@ -39,6 +39,9 @@ static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 static SAF_MAP: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
 #[cfg(target_os = "android")]
 static OVERLAY: AtomicBool = AtomicBool::new(false);
+/// A hardware keyboard's Enter or Tab is about to leave the cell being typed in.
+#[cfg(target_os = "android")]
+static NEXT_CELL: AtomicBool = AtomicBool::new(false);
 /// The keyboard is typing into a plain text field, not a cell.
 #[cfg(target_os = "android")]
 static FIELD: AtomicBool = AtomicBool::new(false);
@@ -361,6 +364,10 @@ impl eframe::App for GridAndroidApp {
                 }
             }
             inject_pending_events(raw);
+            let next = |e: &egui::Event| matches!(e, egui::Event::Key { key: egui::Key::Enter | egui::Key::Tab, pressed: true, .. });
+            if self.0.editor.is_some() && raw.events.iter().any(next) {
+                NEXT_CELL.store(true, Ordering::SeqCst);
+            }
             let covered = self.0.backstage.is_some();
             let row = gridcraft_ui_egui::phone_ribbon::row();
             let started = !gridcraft_ui_egui::start::active();
@@ -378,6 +385,8 @@ impl eframe::App for GridAndroidApp {
                 ));
             }
         }
+        #[cfg(target_os = "android")]
+        insets::cover(ctx, raw);
         self.0.before_input(ctx);
         self.0.raw_input_hook(ctx, raw);
         for f in std::mem::take(&mut raw.dropped_files) {
@@ -463,11 +472,7 @@ impl eframe::App for GridAndroidApp {
         ctx.output_mut(|o| o.ime = None);
         // Enter on a hardware keyboard reaches the sheet itself; the next cell opens as it does for the phone's.
         #[cfg(target_os = "android")]
-        if OVERLAY.load(Ordering::SeqCst)
-            && self.0.editor.is_none()
-            && self.0.message.is_none()
-            && ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Tab))
-        {
+        if NEXT_CELL.swap(false, Ordering::SeqCst) && self.0.editor.is_none() && self.0.message.is_none() {
             self.0.begin_edit(None, false);
         }
     }

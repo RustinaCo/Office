@@ -617,6 +617,8 @@ impl eframe::App for WordAndroidApp {
                 *key = egui::Key::Escape;
             }
         }
+        #[cfg(target_os = "android")]
+        insets::cover(ctx, raw);
         embed::before_input(ctx, |out| self.app.frame_input(out));
         #[cfg(target_os = "android")]
         {

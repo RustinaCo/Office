@@ -605,6 +605,13 @@ fn update_viewport(app: &mut WordApp, full: Rect, metrics: &ReadingMetrics, side
             // fits the window only when its width leaves that room.
             let w = web_layout_width((full.width() - 2.0 * side).max(0.0), scale);
             let changed = (app.session.view.web_width - w).abs() > 0.5;
+            if crate::is_touch_ui() {
+                // The phone's page fills the screen under a short text; what the keyboard covers does not count.
+                let tall = (full.height() - 2.0 * side).max(0.0) / scale;
+                if tall > app.session.view.web_height || changed {
+                    app.session.view.web_height = tall;
+                }
+            }
             let forced = std::mem::take(&mut app.canvas.web_force_reflow);
             // At once on entry, a zoom, or a page-spacing change (the viewport holds still), after a window drag
             // has settled.

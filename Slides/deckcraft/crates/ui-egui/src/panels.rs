@@ -147,6 +147,8 @@ impl PaneContent<Pane> for Content<'_, '_> {
         let app = self.app.borrow();
         Some(match pane {
             Pane::Thumbs if self.mobile_narrow => PaneState::docked(PaneEdge::Bottom, 104.0),
+            // A phone on its side: the slide needs the width more than the thumbnails do.
+            Pane::Thumbs if crate::phone_ribbon::on_phone() => PaneState::docked(PaneEdge::Start, 150.0),
             Pane::Thumbs => PaneState::docked(PaneEdge::Start, app.ui.thumbs_width),
             Pane::Outline if self.mobile_narrow => PaneState::docked(PaneEdge::Bottom, SHEET),
             Pane::Outline => PaneState::docked(PaneEdge::Start, 360.0),

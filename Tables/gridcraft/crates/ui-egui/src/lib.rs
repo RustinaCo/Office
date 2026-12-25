@@ -461,7 +461,7 @@ pub fn is_landscape(ui: &egui::Ui) -> bool {
     if is_tablet_ui() {
         return false;
     }
-    let s = ui.ctx().content_rect();
+    let s = ui.ctx().viewport_rect();
     if s.width().min(s.height()) >= 580.0 {
         return false;
     }
@@ -472,7 +472,7 @@ pub fn is_mobile_narrow(ui: &egui::Ui) -> bool {
     if is_tablet_ui() {
         return false;
     }
-    ui.ctx().content_rect().width() < 560.0
+    ui.ctx().viewport_rect().width() < 560.0
 }
 
 pub fn cell(r: u32, c: u32) -> CellRef {

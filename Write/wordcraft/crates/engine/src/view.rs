@@ -56,6 +56,9 @@ pub struct ViewState {
     /// Draft and Outline don't use it: they keep a fixed 800 pt column.
     #[serde(skip, default = "default_web_width")]
     pub web_width: f32,
+    /// Web Layout's least page height, in points; 0 ends the page with its text.
+    #[serde(skip)]
+    pub web_height: f32,
     /// Transient viewport metrics for reading pagination; never saved in a document or preferences.
     #[serde(skip, default = "default_read_width")]
     pub read_width: f32,
@@ -198,6 +201,7 @@ impl Default for ViewState {
             single_column: false,
             fit: String::new(),
             web_width: default_web_width(),
+            web_height: 0.0,
             read_width: default_read_width(),
             read_height: default_read_height(),
             read_column_width: None,
